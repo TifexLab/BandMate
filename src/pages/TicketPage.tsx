@@ -96,7 +96,7 @@ export default function TicketPage() {
                   {tk.cardPay && CARD_CHECKOUT_ENABLED && <p className="hint">{t("tk.cardTotal", { total: money(totalChargeCents(Math.round(tk.price * 100) * qty) / 100, cur), fee: money(serviceFeeCents(Math.round(tk.price * 100) * qty) / 100, cur) })}</p>}
                   {tk.cardPay && (
                     <button className="btn ghost block" disabled={!CARD_CHECKOUT_ENABLED || busy}
-                      onClick={() => { setBusy(true); setErr(""); startTicketCheckout(bandId, ticketId, qty, t("tk.lang")).then((url) => { window.location.href = url; }).catch(() => { setErr(t("tk.cardFailed")); setBusy(false); }); }}>
+                      onClick={() => { setBusy(true); setErr(""); startTicketCheckout(bandId, ticketId, qty, t("tk.lang")).then((url) => { window.location.href = url; }).catch((e) => { setErr(`${t("tk.cardFailed")} (${(e as Error)?.message || ""})`); setBusy(false); }); }}>
                       {t("qr.card")}{!CARD_CHECKOUT_ENABLED && <> · {t("plan.soon")}</>}
                     </button>
                   )}
