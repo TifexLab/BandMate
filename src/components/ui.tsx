@@ -45,9 +45,29 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       document.body.classList.remove("locked");
     };
   }, [onClose]);
+  // On a phone the on-screen keyboard covers the bottom of the (fixed) sheet, and with it the field being typed in. The visual viewport knows how much
+  // of the layout viewport the keyboard hides, so lift the sheet by that much (CSS variable --kb on the scrim) and keep the focused field in view.
+  const scrim = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => {
+      const kb = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
+      scrim.current?.style.setProperty("--kb", `${kb > 80 ? kb : 0}px`); // small differences are browser bars, not a keyboard
+    };
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => { vv.removeEventListener("resize", update); vv.removeEventListener("scroll", update); };
+  }, []);
+  const keepInView = (e: React.FocusEvent) => {
+    const el = e.target as HTMLElement;
+    if (!/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    window.setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 320); // after the keyboard has finished opening
+  };
   return (
-    <div className="scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="scrim" ref={scrim} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onFocus={keepInView}>
         <div className="grab" />
         <div className="sheet-h">
           <h2>{title}</h2>

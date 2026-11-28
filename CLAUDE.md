@@ -294,6 +294,7 @@ Design for a phone in one hand first (320-430px), then scale up. Never assume a 
   re-layout the window by toggling the viewport meta (it looped and made header and menu strobe), do NOT shift fixed elements down (clipped). Sheets/toasts are
   still position: fixed (anchored to the shorter window in the short state: acceptable). Test with Playwright: iPhone UA + `navigator.standalone = true` + `screen`
   874 high and a viewport of 812 and 874: the menu must have identical geometry in both.
+- **On-screen keyboard vs sheets**: the keyboard doesn't resize the layout viewport on iOS, so a fixed bottom sheet used to sit BEHIND it (the field being typed in was hidden). `Sheet` (`components/ui.tsx`) watches `visualViewport` and sets `--kb` (keyboard height) on `.scrim`, which pads the bottom and shrinks the sheet's max-height; the focused field is scrolled into view. Not testable in the sandbox, check on a real iPhone.
 - Before shipping UI changes, check 320, 390, 820 (tablet), 1440 and 1920 wide, plus 844x390 landscape,
   and make sure `document.documentElement.scrollWidth <= innerWidth` (no sideways scroll).
   Run against emulators (`npm run emulators`, `VITE_USE_EMULATORS=true VITE_FIREBASE_PROJECT_ID=demo-bandmate`)
