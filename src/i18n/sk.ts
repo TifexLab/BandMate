@@ -158,7 +158,7 @@ export const sk: Record<Key, string> = {
   "tk.paid": "Zaplatené",
   "tk.unpaid": "Nezaplatené",
   "tk.usedDays": "Použité {days}",
-  "tk.alreadyUsed": "Dnes už použitý. Tohto človeka už znova nepúšťaj.",
+  "tk.alreadyUsed": "QR kód už dnes použitý!",
   "tk.undoUsed": "Zrušiť použitie",
   "tk.markUsed": "Použitý (pustiť dnu)",
   "tk.markedUsed": "Označené ako použité",

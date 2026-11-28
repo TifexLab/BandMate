@@ -156,7 +156,7 @@ export const en = {
   "tk.paid": "Paid",
   "tk.unpaid": "Not paid",
   "tk.usedDays": "Used {days}",
-  "tk.alreadyUsed": "Already used today. Do not let this person in again.",
+  "tk.alreadyUsed": "QR code already used today!",
   "tk.undoUsed": "Undo used",
   "tk.markUsed": "Used (let in)",
   "tk.markedUsed": "Marked as used",
