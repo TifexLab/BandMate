@@ -10,7 +10,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import Stripe from "stripe";
 import { createPaidCodes } from "./codes";
 import { serviceFeeCents } from "./fees";
-import { createMerchOrder, type PendingLine } from "./merch";
+import { createMerchOrder, picksTotal, type PendingLine } from "./merch";
 import { buildTicketsPdf } from "./ticketPdf";
 import { sendMail, ticketMail, merchMail } from "./email";
 
@@ -96,14 +96,13 @@ export const createTicketCheckout = onCall({ region: REGION, secrets: [STRIPE_SE
   return { url: session.url };
 });
 
-/** A fan buys merch (one product or bundle, N pieces) by card. Labels, prices and sizes are re-read from the database; only ids, quantity and the chosen sizes come from the browser. */
+/** A fan buys merch by card: a cart of up to 10 lines (product or bundle, N pieces each; for a bundle also the chosen sizes). Labels, prices and sizes are re-read from the database; only ids, quantities and sizes come from the browser. One service fee per order. */
 export const createMerchCheckout = onCall({ region: REGION, secrets: [STRIPE_SECRET_KEY] }, async (req) => {
   const bandId = String(req.data?.bandId || "");
-  const kind = req.data?.kind === "bundle" ? "bundle" : "item";
-  const refId = String(req.data?.refId || "");
-  const qty = Math.floor(Number(req.data?.qty));
-  const picksIn = Array.isArray(req.data?.picks) ? (req.data.picks as { itemId?: unknown; qty?: unknown }[]).slice(0, 60) : [];
-  if (!/^[a-z0-9-]{3,40}$/.test(bandId) || !/^[A-Za-z0-9]{10,40}$/.test(refId) || !(qty >= 1 && qty <= 10)) throw new HttpsError("invalid-argument", "bad request");
+  if (!/^[a-z0-9-]{3,40}$/.test(bandId)) throw new HttpsError("invalid-argument", "bad request");
+  type RawLine = { kind?: unknown; refId?: unknown; qty?: unknown; picks?: unknown };
+  const raw: RawLine[] = Array.isArray(req.data?.lines) ? (req.data.lines as RawLine[]).slice(0, 11) : [{ kind: req.data?.kind, refId: req.data?.refId, qty: req.data?.qty, picks: req.data?.picks }];
+  if (!raw.length || raw.length > 10) throw new HttpsError("invalid-argument", "bad request");
   const bandRef = db.doc(`bands/${bandId}`);
   const [band, pub, pay] = await Promise.all([bandRef.get(), bandRef.collection("settings").doc("public").get(), bandRef.collection("settings").doc("payments").get()]);
   if (!band.exists || band.data()?.status !== "active") throw new HttpsError("not-found", "Band not found.");
@@ -111,57 +110,63 @@ export const createMerchCheckout = onCall({ region: REGION, secrets: [STRIPE_SEC
   if (!acct?.stripeAccountId || !acct.chargesEnabled || !acct.payoutsEnabled) throw new HttpsError("failed-precondition", "This band has not switched on card payments.");
   if ((pub.data()?.currency ?? "€") !== "€") throw new HttpsError("failed-precondition", "Only EUR is supported for now.");
 
-  const stockOf = async (id: string) => Number((await bandRef.collection("stock").doc(id).get()).data()?.qty ?? 0);
-  let line: PendingLine;
-  if (kind === "item") {
-    const snap = await bandRef.collection("items").doc(refId).get();
-    const it = snap.data() as { name: string; variant?: string; price: number; visible: boolean; cardPay?: boolean; soldOut?: boolean } | undefined;
-    if (!it || !it.visible || !it.cardPay) throw new HttpsError("not-found", "Product not found.");
-    if (it.soldOut || (await stockOf(refId)) < qty) throw new HttpsError("failed-precondition", "Not enough in stock.");
-    line = { kind, refId, label: it.variant ? `${it.name} ${it.variant}` : it.name, price: it.price, qty, picks: [{ itemId: refId, qty }] };
-  } else {
-    const snap = await bandRef.collection("bundles").doc(refId).get();
-    const b = snap.data() as { name: string; price: number; visible: boolean; cardPay?: boolean; parts: { name: string; qty: number }[] } | undefined;
-    if (!b || !b.visible || !b.cardPay || !b.parts?.length) throw new HttpsError("not-found", "Bundle not found.");
-    // The chosen pieces, per bundle: every part needs exactly part.qty pieces of items with that name (any size).
-    const chosen: Record<string, number> = {};
-    for (const p of picksIn) {
-      const id = String(p.itemId || ""), n = Math.floor(Number(p.qty));
-      if (!/^[A-Za-z0-9]{10,40}$/.test(id) || !(n >= 1 && n <= 10)) throw new HttpsError("invalid-argument", "bad picks");
-      chosen[id] = (chosen[id] || 0) + n;
+  const key = (n: string) => String(n || "").trim().toLowerCase();
+  const itemName = (it: { name: string; variant?: string }) => (it.variant ? `${it.name} ${it.variant}` : it.name);
+  const lines: PendingLine[] = [];
+  for (const r of raw) {
+    const kind = r.kind === "bundle" ? "bundle" : "item";
+    const refId = String(r.refId || "");
+    const qty = Math.floor(Number(r.qty));
+    if (!/^[A-Za-z0-9]{10,40}$/.test(refId) || !(qty >= 1 && qty <= 10)) throw new HttpsError("invalid-argument", "bad request");
+    if (kind === "item") {
+      const it = (await bandRef.collection("items").doc(refId).get()).data() as { name: string; variant?: string; price: number; visible: boolean; cardPay?: boolean; soldOut?: boolean } | undefined;
+      if (!it || !it.visible || !it.cardPay) throw new HttpsError("not-found", "Product not found.");
+      if (it.soldOut) throw new HttpsError("failed-precondition", "Not enough in stock.");
+      lines.push({ kind, refId, label: itemName(it), price: it.price, qty, picks: [{ itemId: refId, qty }] });
+    } else {
+      const b = (await bandRef.collection("bundles").doc(refId).get()).data() as { name: string; price: number; visible: boolean; cardPay?: boolean; parts: { name: string; qty: number }[] } | undefined;
+      if (!b || !b.visible || !b.cardPay || !b.parts?.length) throw new HttpsError("not-found", "Bundle not found.");
+      // The chosen pieces: every part needs exactly part.qty * qty pieces of items with that name (any size).
+      const chosen: Record<string, number> = {};
+      for (const p of (Array.isArray(r.picks) ? (r.picks as { itemId?: unknown; qty?: unknown }[]).slice(0, 60) : [])) {
+        const id = String(p.itemId || ""), n = Math.floor(Number(p.qty));
+        if (!/^[A-Za-z0-9]{10,40}$/.test(id) || !(n >= 1 && n <= 100)) throw new HttpsError("invalid-argument", "bad picks");
+        chosen[id] = (chosen[id] || 0) + n;
+      }
+      const ids = Object.keys(chosen);
+      const snaps = await Promise.all(ids.map((id) => bandRef.collection("items").doc(id).get()));
+      const byId = new Map(snaps.map((x) => [x.id, x.data() as { name: string; variant?: string; visible: boolean; soldOut?: boolean } | undefined]));
+      const perName: Record<string, number> = {};
+      for (const id of ids) {
+        const it = byId.get(id);
+        if (!it || !it.visible || it.soldOut) throw new HttpsError("invalid-argument", "bad picks");
+        perName[key(it.name)] = (perName[key(it.name)] || 0) + chosen[id];
+      }
+      const wanted: Record<string, number> = {};
+      for (const part of b.parts) wanted[key(part.name)] = (wanted[key(part.name)] || 0) + (part.qty || 1) * qty;
+      for (const n of new Set([...Object.keys(wanted), ...Object.keys(perName)])) if ((wanted[n] || 0) !== (perName[n] || 0)) throw new HttpsError("invalid-argument", "The chosen sizes do not match the bundle.");
+      const detail = ids.map((id) => `${chosen[id] > 1 ? chosen[id] + "× " : ""}${itemName(byId.get(id)!)}`).join(", ");
+      lines.push({ kind, refId, label: b.name, detail, price: b.price, qty, picks: ids.map((id) => ({ itemId: id, qty: chosen[id] })) });
     }
-    const ids = Object.keys(chosen);
-    const snaps = await Promise.all(ids.map((id) => bandRef.collection("items").doc(id).get()));
-    const byId = new Map(snaps.map((x) => [x.id, x.data() as { name: string; variant?: string; visible: boolean; soldOut?: boolean } | undefined]));
-    const key = (n: string) => String(n || "").trim().toLowerCase();
-    const perName: Record<string, number> = {};
-    for (const id of ids) {
-      const it = byId.get(id);
-      if (!it || !it.visible) throw new HttpsError("invalid-argument", "bad picks");
-      perName[key(it.name)] = (perName[key(it.name)] || 0) + chosen[id];
-    }
-    const wanted: Record<string, number> = {};
-    for (const part of b.parts) wanted[key(part.name)] = (wanted[key(part.name)] || 0) + (part.qty || 1) * qty;
-    const names = new Set([...Object.keys(wanted), ...Object.keys(perName)]);
-    for (const n of names) if ((wanted[n] || 0) !== (perName[n] || 0)) throw new HttpsError("invalid-argument", "The chosen sizes do not match the bundle.");
-    for (const id of ids) if (byId.get(id)!.soldOut || (await stockOf(id)) < chosen[id]) throw new HttpsError("failed-precondition", "Not enough in stock.");
-    const detail = ids.map((id) => { const it = byId.get(id)!; return `${chosen[id] > 1 ? chosen[id] + "× " : ""}${it.variant ? `${it.name} ${it.variant}` : it.name}`; }).join(", ");
-    line = { kind, refId, label: b.name, detail, price: b.price, qty, picks: ids.map((id) => ({ itemId: id, qty: chosen[id] })) };
+  }
+  // Enough in stock for the whole cart together (the same piece can be in two lines).
+  for (const [id, n] of Object.entries(picksTotal(lines))) {
+    if (Number((await bandRef.collection("stock").doc(id).get()).data()?.qty ?? 0) < n) throw new HttpsError("failed-precondition", "Not enough in stock.");
   }
 
-  const unit = Math.round(line.price * 100);
-  const total = unit * qty;
-  if (unit < 1 || total < 50) throw new HttpsError("failed-precondition", "Price too low for a card payment.");
+  const units = lines.map((l) => Math.round(l.price * 100));
+  const total = lines.reduce((t, l, i) => t + units[i] * l.qty, 0);
+  if (units.some((u) => u < 1) || total < 50) throw new HttpsError("failed-precondition", "Price too low for a card payment.");
   const fee = serviceFeeCents(total), lang = asLang(req.data?.lang);
   const pendingRef = bandRef.collection("merchPending").doc();
-  await pendingRef.set({ lines: [line], createdAt: Date.now() });
+  await pendingRef.set({ lines, createdAt: Date.now() });
   const ret = siteBase(bandId);
   const metadata = { bandId, kind: "merch", pendingId: pendingRef.id, lang };
   const session = await stripeClient().checkout.sessions.create({
     mode: "payment",
     locale: lang,
     line_items: [
-      { quantity: qty, price_data: { currency: "eur", unit_amount: unit, product_data: { name: line.detail ? `${line.label} (${line.detail})` : line.label } } },
+      ...lines.map((l, i) => ({ quantity: l.qty, price_data: { currency: "eur", unit_amount: units[i], product_data: { name: l.detail ? `${l.label} (${l.detail})` : l.label } } })),
       { quantity: 1, price_data: { currency: "eur", unit_amount: fee, product_data: { name: lang === "sk" ? "Servisný poplatok" : "Service fee" } } },
     ],
     payment_intent_data: { application_fee_amount: fee, transfer_data: { destination: acct.stripeAccountId }, metadata },

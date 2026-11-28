@@ -11,6 +11,8 @@ export interface CartLine {
   price: number;
   qty: number;
   picks: Pick[];
+  /** The band switched online payment on for this product (the server checks again). */
+  cardPay?: boolean;
 }
 
 const storeKey = (bandId: string) => `bandmate-cart-${bandId}`;

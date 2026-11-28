@@ -353,7 +353,11 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
   max-width: var(--maxw); margin: 0 auto; pointer-events: auto; background: var(--primary); color: var(--on-primary); border-radius: 12px;
   display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.3); border: 0; width: 100%; text-align: left;
 }
-.fancart { position: sticky; bottom: calc(var(--safe-bottom) + 10px); z-index: 6; margin-top: 16px; }
+.hero-row { display: flex; align-items: center; gap: 8px; }
+.cart-ic { position: relative; width: 36px; height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 0; }
+.cart-ic svg { width: 19px; height: 19px; }
+.cart-ic::after { content: ""; position: absolute; inset: -4px; } /* finger-sized tap area */
+.cart-badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--primary); color: var(--on-primary); font-size: .66rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
 .basket-in .cnt { font-weight: 700; }
 .basket-in .tot { font-family: var(--f-display); font-weight: 900; font-size: 1.3rem; margin-left: auto; }
 .basket-in .go { background: var(--on-primary); color: var(--primary); border-radius: 8px; padding: 8px 14px; font-weight: 700; }

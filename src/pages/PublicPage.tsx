@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "../lib/nav";
 import { query, where } from "firebase/firestore";
 import { bandCol } from "../lib/scope";
@@ -6,6 +6,7 @@ import { useLiveQuery } from "../lib/live";
 import { gkey, groupItems, itemLabel, money, priceTag, sizeRank } from "../lib/format";
 import { startMerchCheckout } from "../lib/stripe";
 import { useCart } from "../lib/cart";
+import { serviceFeeCents, totalChargeCents } from "../lib/fees";
 import { useSettings } from "../state/settings";
 import { useAuth, isStaff } from "../state/auth";
 import { useTenant } from "../state/tenant";
@@ -34,7 +35,19 @@ export default function PublicPage() {
   const [stage, setStage] = useState<"choice" | "pay">("choice");
   const [cartOpen, setCartOpen] = useState(false);
   const cart = useCart(bandId);
+  const [cartBusy, setCartBusy] = useState(false);
+  const [cartErr, setCartErr] = useState("");
+  const cardOk = cart.lines.length > 0 && cart.lines.every((l) => l.cardPay);
+  const payCart = () => {
+    setCartBusy(true);
+    setCartErr("");
+    startMerchCheckout({ bandId, lines: cart.lines.map((l) => ({ kind: l.kind, refId: l.refId, qty: l.qty, picks: l.kind === "bundle" ? l.picks : undefined })), lang: currentLang() })
+      .then((url) => { window.location.href = url; })
+      .catch((e) => { setCartErr(`${t("fan.cardFailed")} (${(e as Error)?.message || ""})`); setCartBusy(false); });
+  };
   const paid = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("paid") === "1";
+  useEffect(() => { if (paid) cart.clear(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paid]);
   const [viewer, setViewer] = useState<{ photos: Photo[]; start: number; title: string } | null>(null);
   const cur = settings.currency;
   const groups = groupItems(items.data);
@@ -63,7 +76,7 @@ export default function PublicPage() {
     const lang = currentLang();
     if (qr.item) {
       const it = qr.item;
-      return { unit: it.price, cur, onPay: async (qty) => { window.location.href = await startMerchCheckout({ bandId, kind: "item", refId: it.id, qty, lang }); } };
+      return { unit: it.price, cur, onPay: async (qty) => { window.location.href = await startMerchCheckout({ bandId, lines: [{ kind: "item", refId: it.id, qty }], lang }); } };
     }
     if (qr.bundle) {
       const b = qr.bundle;
@@ -85,7 +98,7 @@ export default function PublicPage() {
         onPay: async () => {
           const m: Record<string, number> = {};
           chosen.forEach((id) => id && (m[id] = (m[id] || 0) + 1));
-          window.location.href = await startMerchCheckout({ bandId, kind: "bundle", refId: b.id, qty: 1, picks: Object.entries(m).map(([itemId, qty]) => ({ itemId, qty })), lang });
+          window.location.href = await startMerchCheckout({ bandId, lines: [{ kind: "bundle", refId: b.id, qty: 1, picks: Object.entries(m).map(([itemId, qty]) => ({ itemId, qty })) }], lang });
         },
       };
     }
@@ -94,12 +107,12 @@ export default function PublicPage() {
 
   const addToCart = () => {
     if (!qr) return;
-    if (qr.item) cart.add({ kind: "item", refId: qr.item.id, label: itemLabel(qr.item), price: qr.item.price, picks: [{ itemId: qr.item.id, qty: 1 }] });
+    if (qr.item) cart.add({ kind: "item", refId: qr.item.id, label: itemLabel(qr.item), price: qr.item.price, cardPay: !!qr.item.cardPay, picks: [{ itemId: qr.item.id, qty: 1 }] });
     else if (qr.bundle) {
       const m: Record<string, number> = {};
       chosen.forEach((id) => id && (m[id] = (m[id] || 0) + 1));
       const detail = Object.entries(m).map(([id, n]) => { const it = items.data.find((x) => x.id === id); return `${n > 1 ? n + "× " : ""}${itemLabel(it)}`; }).join(", ");
-      cart.add({ kind: "bundle", refId: qr.bundle.id, label: qr.bundle.name, detail, price: qr.bundle.price, picks: Object.entries(m).map(([itemId, qty]) => ({ itemId, qty })) });
+      cart.add({ kind: "bundle", refId: qr.bundle.id, label: qr.bundle.name, detail, price: qr.bundle.price, cardPay: !!qr.bundle.cardPay, picks: Object.entries(m).map(([itemId, qty]) => ({ itemId, qty })) });
     }
     setQr(null);
   };
@@ -116,7 +129,13 @@ export default function PublicPage() {
             {settings.tagline && <p>{settings.tagline}</p>}
           </div>
           <div className="hero-side">
-            <LangSwitch />
+            <div className="hero-row">
+              <LangSwitch />
+              <button className="cart-ic" onClick={() => setCartOpen(true)} aria-label={t("fan.cartTitle")}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4" /><circle cx="18" cy="20" r="1.4" /><path d="M2 3h3l2.6 12.2a1 1 0 0 0 1 .8h8.8a1 1 0 0 0 1-.8L20 7H6" /></svg>
+                {cart.count > 0 && <span className="cart-badge num">{cart.count}</span>}
+              </button>
+            </div>
             {upcomingTickets.length > 0 && <Link className="concert-cell" to="/listky">{t("tk.concerts")} →</Link>}
           </div>
         </div>
@@ -205,15 +224,6 @@ export default function PublicPage() {
           </footer>
         </div>
       </main>
-      {cart.count > 0 && !qr && (
-        <div className="fancart">
-          <button className="basket-in" onClick={() => setCartOpen(true)}>
-            <span className="cnt num">{t("fan.cartBar", { n: cart.count })}</span>
-            <span className="tot num">{money(cart.total, cur)}</span>
-            <span className="go">{t("fan.cartOpen")}</span>
-          </button>
-        </div>
-      )}
       {cartOpen && (
         <Sheet title={t("fan.cartTitle")} onClose={() => setCartOpen(false)}>
           {cart.lines.length === 0 ? <p className="note">{t("fan.cartEmpty")}</p> : (
@@ -232,7 +242,15 @@ export default function PublicPage() {
                 </div>
               ))}
               <p className="qr-sub">{t("fan.cartTotal", { total: money(cart.total, cur) })}</p>
-              <p className="notice">{t("fan.cartSoon")}</p>
+              {cardOk ? (
+                <>
+                  <span className="hint">{t("fan.cartFee", { total: money(totalChargeCents(Math.round(cart.total * 100)) / 100, cur), fee: money(serviceFeeCents(Math.round(cart.total * 100)) / 100, cur) })}</span>
+                  {cartErr && <p className="hint err">{cartErr}</p>}
+                  <button className="btn primary block" disabled={cartBusy} onClick={payCart}>{t("qr.card")}</button>
+                </>
+              ) : (
+                <p className="notice">{t("fan.cartNoOnline")}</p>
+              )}
             </>
           )}
           <button className="btn ghost block" onClick={() => setCartOpen(false)}>{t("fan.cartContinue")}</button>
