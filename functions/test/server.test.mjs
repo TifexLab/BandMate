@@ -4,8 +4,9 @@ import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { PDFDocument } from "pdf-lib";
 import { createPaidCodes, checkUrl } from "../lib/codes.js";
+import { createMerchOrder } from "../lib/merch.js";
 import { buildTicketsPdf } from "../lib/ticketPdf.js";
-import { sendMail, ticketMail } from "../lib/email.js";
+import { sendMail, ticketMail, merchMail } from "../lib/email.js";
 import { totalChargeCents as serverFee, serviceFeeCents as serverSvc } from "../lib/fees.js";
 import { totalChargeCents as clientFee, serviceFeeCents as clientSvc } from "../../src/lib/fees.ts";
 
@@ -69,4 +70,45 @@ test("the e-mail goes through Resend with the PDF attached and fails loudly when
   const body = JSON.parse(seen.init.body);
   assert.equal(body.to, "fan@example.com"); assert.equal(body.attachments[0].filename, "t.pdf");
   await assert.rejects(sendMail(async () => ({ ok: false, status: 403, text: async () => "domain not verified" }), "k", { from: "a", to: "b", subject: "s", html: "h" }), /mail failed 403/);
+});
+
+test("a paid merch order takes the pieces out of stock, updates the public hints, records the sale and is idempotent", async () => {
+  await db.doc("bands/m1").set({ name: "M", status: "active" });
+  await db.doc("bands/m1/settings/public").set({ bandName: "M", stockView: { count: true, low: true, threshold: 3 } });
+  await db.doc("bands/m1/items/shirtM").set({ name: "Shirt", variant: "M", price: 20, visible: true, soldOut: false });
+  await db.doc("bands/m1/items/shirtL").set({ name: "Shirt", variant: "L", price: 20, visible: true, soldOut: false });
+  await db.doc("bands/m1/stock/shirtM").set({ qty: 5 });
+  await db.doc("bands/m1/stock/shirtL").set({ qty: 2 });
+  const lines = [{ kind: "bundle", refId: "b1", label: "Combo", detail: "Shirt M, Shirt L", price: 30, qty: 2, picks: [{ itemId: "shirtM", qty: 2 }, { itemId: "shirtL", qty: 2 }] }];
+  const r = await createMerchOrder(db, { bandId: "m1", orderId: "cs_m_1", email: "fan@example.com", lines, now: 5 });
+  assert.equal(r.created, true); assert.equal(r.shortage, false); assert.equal(r.total, 60);
+  assert.equal((await db.doc("bands/m1/stock/shirtM").get()).data().qty, 3);
+  assert.equal((await db.doc("bands/m1/stock/shirtL").get()).data().qty, 0);
+  const m = (await db.doc("bands/m1/items/shirtM").get()).data();
+  assert.deepEqual({ soldOut: m.soldOut, left: m.left, low: m.low }, { soldOut: false, left: 3, low: true });
+  assert.equal((await db.doc("bands/m1/items/shirtL").get()).data().soldOut, true);
+  const sales = (await db.collection("bands/m1/sales").get()).docs.map((d) => d.data());
+  assert.equal(sales.length, 1);
+  assert.deepEqual({ total: sales[0].total, method: sales[0].method, undone: sales[0].undone, kind: sales[0].lines[0].kind, picks: sales[0].lines[0].picks.length }, { total: 60, method: "card", undone: false, kind: "bundle", picks: 2 });
+  const again = await createMerchOrder(db, { bandId: "m1", orderId: "cs_m_1", email: "fan@example.com", lines, now: 6 });
+  assert.equal(again.created, false);
+  assert.equal((await db.doc("bands/m1/stock/shirtM").get()).data().qty, 3);
+  assert.equal((await db.collection("bands/m1/sales").get()).size, 1);
+});
+
+test("a paid merch order for more than is left never goes below zero and is flagged", async () => {
+  await db.doc("bands/m1/items/cap").set({ name: "Cap", variant: "", price: 10, visible: true, soldOut: false });
+  await db.doc("bands/m1/stock/cap").set({ qty: 1 });
+  const lines = [{ kind: "item", refId: "cap", label: "Cap", price: 10, qty: 2, picks: [{ itemId: "cap", qty: 2 }] }];
+  const r = await createMerchOrder(db, { bandId: "m1", orderId: "cs_m_2", email: "fan@example.com", lines });
+  assert.equal(r.shortage, true);
+  assert.equal((await db.doc("bands/m1/stock/cap").get()).data().qty, 0);
+  const sale = (await db.collection("bands/m1/sales").get()).docs.map((d) => d.data()).find((x) => x.lines[0].refId === "cap");
+  assert.match(sale.lines[0].detail, /stock short/);
+});
+
+test("the merch receipt is in the buyer's language and escapes names", () => {
+  const sk = merchMail("sk", { bandName: "A<B>", lines: [{ label: "Tričko M", qty: 2 }], totalText: "43,86 €" });
+  assert.match(sk.html, /2× Tričko M/); assert.match(sk.html, /A&lt;B&gt;/); assert.match(sk.html, /osobne/);
+  assert.match(merchMail("en", { bandName: "A", lines: [], totalText: "1 €" }).html, /in person/);
 });

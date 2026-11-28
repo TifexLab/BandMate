@@ -15,3 +15,9 @@ export async function startTicketCheckout(bandId: string, ticketId: string, qty:
   const r = await httpsCallable<{ bandId: string; ticketId: string; qty: number; lang: string }, { url: string }>(functions(), "createTicketCheckout")({ bandId, ticketId, qty, lang });
   return r.data.url;
 }
+
+/** Fan: pay for merch by card (one product or bundle, `qty` pieces; for a bundle also the chosen sizes). Returns the Stripe Checkout URL. */
+export async function startMerchCheckout(o: { bandId: string; kind: "item" | "bundle"; refId: string; qty: number; picks?: { itemId: string; qty: number }[]; lang: string }): Promise<string> {
+  const r = await httpsCallable<typeof o, { url: string }>(functions(), "createMerchCheckout")(o);
+  return r.data.url;
+}

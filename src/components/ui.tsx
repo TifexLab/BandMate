@@ -4,6 +4,8 @@ import { errorText } from "../lib/format";
 import { LimitError } from "../lib/planState";
 import { cleanPayUrl, hostOf } from "../lib/qrdecode";
 import { CARD_CHECKOUT_ENABLED } from "../lib/plans";
+import { serviceFeeCents, totalChargeCents } from "../lib/fees";
+import { money } from "../lib/format";
 import { LimitNote } from "./plans";
 import { useT } from "../i18n";
 import type { Photo } from "../types";
@@ -60,8 +62,15 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /** What a fan sees after tapping a product: how to pay (bank link, QR, card later), in the app's own style. */
-export function QrPopup({ src, title, sub, payUrl, cardPay, code, codeMail, codeQr, onClose }: { src: string | null; title: string; sub?: string; payUrl?: string | null; cardPay?: boolean; code?: string | null; codeMail?: string; codeQr?: string; onClose: () => void }) {
+/** Card payment inside the fan's payment sheet (merch): `unit` = price of one piece, `extra` = e.g. the size pickers of a bundle, `fixedQty` = no quantity choice. */
+export interface CardPay { unit: number; cur: string; ready?: boolean; fixedQty?: boolean; extra?: ReactNode; onPay: (qty: number) => Promise<void> }
+
+export function QrPopup({ src, title, sub, payUrl, cardPay, card, code, codeMail, codeQr, onClose }: { src: string | null; title: string; sub?: string; payUrl?: string | null; cardPay?: boolean; card?: CardPay; code?: string | null; codeMail?: string; codeQr?: string; onClose: () => void }) {
   const t = useT();
+  const [qty, setQty] = useState(1);
+  const [cardBusy, setCardBusy] = useState(false);
+  const [cardErr, setCardErr] = useState("");
+  const base = card ? Math.round(card.unit * 100) * (card.fixedQty ? 1 : qty) : 0;
   const link = payUrl ? cleanPayUrl(payUrl) : "";
   const canPayHere = !!(link || src || cardPay);
   return (
@@ -87,7 +96,23 @@ export function QrPopup({ src, title, sub, payUrl, cardPay, code, codeMail, code
             )}
             {cardPay && (
               <div className="payopt">
-                <button type="button" className="btn ghost block" disabled={!CARD_CHECKOUT_ENABLED}>
+                {card && CARD_CHECKOUT_ENABLED && (
+                  <>
+                    {card.extra}
+                    {!card.fixedQty && (
+                      <label className="field">
+                        <span className="label">{t("qr.cardQty")}</span>
+                        <select value={qty} onChange={(e) => setQty(Number(e.target.value))}>
+                          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    <span className="hint">{t("qr.cardTotal", { total: money(totalChargeCents(base) / 100, card.cur), fee: money(serviceFeeCents(base) / 100, card.cur) })}</span>
+                    {cardErr && <p className="hint err">{cardErr}</p>}
+                  </>
+                )}
+                <button type="button" className="btn ghost block" disabled={!CARD_CHECKOUT_ENABLED || (!!card && (cardBusy || card.ready === false))}
+                  onClick={() => { if (!card) return; setCardBusy(true); setCardErr(""); card.onPay(card.fixedQty ? 1 : qty).catch((e) => { setCardErr(`${t("fan.cardFailed")} (${(e as Error)?.message || ""})`); setCardBusy(false); }); }}>
                   {t("qr.card")}{!CARD_CHECKOUT_ENABLED && <span className="soon"> · {t("plan.soon")}</span>}
                 </button>
               </div>

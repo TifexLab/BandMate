@@ -1,16 +1,17 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "../lib/nav";
 import { query, where } from "firebase/firestore";
 import { bandCol } from "../lib/scope";
 import { useLiveQuery } from "../lib/live";
-import { groupItems, itemLabel, money, priceTag } from "../lib/format";
+import { gkey, groupItems, itemLabel, money, priceTag, sizeRank } from "../lib/format";
+import { startMerchCheckout } from "../lib/stripe";
 import { useSettings } from "../state/settings";
 import { useAuth, isStaff } from "../state/auth";
 import { useTenant } from "../state/tenant";
-import { useT } from "../i18n";
+import { useT, currentLang } from "../i18n";
 import LangSwitch from "../components/LangSwitch";
 import { LogoBackdrop, TopBar } from "../components/brand";
-import { Loading, PhotoCarousel, PhotoViewer, QrPopup } from "../components/ui";
+import { Loading, PhotoCarousel, PhotoViewer, QrPopup, type CardPay } from "../components/ui";
 import { isEnded } from "../lib/tickets";
 import type { Bundle, Item, Photo, Ticket } from "../types";
 
@@ -26,13 +27,64 @@ export default function PublicPage() {
   const bundles = useLiveQuery<Bundle>(() => query(bandCol("bundles"), where("visible", "==", true)), `pub-bundles-${bandId}`);
   const tickets = useLiveQuery<Ticket>(() => query(bandCol("tickets"), where("visible", "==", true)), `pub-tickets-${bandId}`);
   const upcomingTickets = tickets.data.filter((x) => !isEnded(x)).sort((a, b) => a.startDate.localeCompare(b.startDate));
-  const [qr, setQr] = useState<{ src: string | null; title: string; sub: string; payUrl?: string | null; cardPay?: boolean } | null>(null);
+  const [qr, setQr] = useState<{ src: string | null; title: string; sub: string; price: number; payUrl?: string | null; cardPay?: boolean; item?: Item; bundle?: Bundle } | null>(null);
+  const [picked, setPicked] = useState<(string | null)[]>([]);
+  const paid = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("paid") === "1";
   const [viewer, setViewer] = useState<{ photos: Photo[]; start: number; title: string } | null>(null);
   const cur = settings.currency;
   const groups = groupItems(items.data);
   const bundleList = bundles.data.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
-  const open = (title: string, price: number, src: string | null, payUrl?: string | null, cardPay?: boolean) => setQr({ src, title, sub: money(price, cur), payUrl, cardPay });
+  const open = (title: string, price: number, src: string | null, payUrl?: string | null, cardPay?: boolean, what?: { item?: Item; bundle?: Bundle }) => {
+    setQr({ src, title, sub: money(price, cur), price, payUrl, cardPay, ...what });
+    setPicked([]);
+  };
+
+  // A bundle bought by card: one size choice for every piece of every part.
+  const slots = useMemo(() => {
+    const b = qr?.bundle;
+    if (!b) return [];
+    const out: { name: string; options: Item[] }[] = [];
+    b.parts.forEach((p) => {
+      const options = items.data.filter((i) => gkey(i.name) === gkey(p.name) && !i.soldOut).sort((a, c) => sizeRank(a.variant) - sizeRank(c.variant));
+      for (let k = 0; k < (p.qty || 1); k++) out.push({ name: p.name, options });
+    });
+    return out;
+  }, [qr?.bundle, items.data]);
+  const chosen = slots.map((s, i) => picked[i] ?? (s.options.length === 1 ? s.options[0].id : null));
+  const cardFor = (): CardPay | undefined => {
+    if (!qr?.cardPay) return undefined;
+    const lang = currentLang();
+    if (qr.item) {
+      const it = qr.item;
+      return { unit: it.price, cur, onPay: async (qty) => { window.location.href = await startMerchCheckout({ bandId, kind: "item", refId: it.id, qty, lang }); } };
+    }
+    if (qr.bundle) {
+      const b = qr.bundle;
+      return {
+        unit: b.price, cur, fixedQty: true, ready: slots.length > 0 && chosen.every(Boolean),
+        extra: (
+          <>
+            {slots.map((s, i) => (
+              <label className="field" key={i}>
+                <span className="label">{s.name}</span>
+                <select value={chosen[i] ?? ""} onChange={(e) => setPicked(() => { const n = chosen.slice(); n[i] = e.target.value || null; return n; })}>
+                  <option value="">{t("fan.chooseSize")}</option>
+                  {s.options.map((o) => <option key={o.id} value={o.id}>{o.variant || t("common.oneSize")}</option>)}
+                </select>
+              </label>
+            ))}
+          </>
+        ),
+        onPay: async () => {
+          const m: Record<string, number> = {};
+          chosen.forEach((id) => id && (m[id] = (m[id] || 0) + 1));
+          window.location.href = await startMerchCheckout({ bandId, kind: "bundle", refId: b.id, qty: 1, picks: Object.entries(m).map(([itemId, qty]) => ({ itemId, qty })), lang });
+        },
+      };
+    }
+    return undefined;
+  };
 
   return (
     <>
@@ -53,6 +105,7 @@ export default function PublicPage() {
       </header>
       <main className="page">
         <div className="wrap">
+          {paid && <p className="notice">{t("fan.paidThanks")}</p>}
           {!items.ready ? (
             <Loading text={t("fan.loading")} />
           ) : !groups.length && !bundleList.length ? (
@@ -77,7 +130,7 @@ export default function PublicPage() {
                       {single ? (
                         <>
                         {!g.items[0].soldOut && stockNote(g.items[0]) && <span className={`stocknote ${g.items[0].low ? "low" : ""}`}>{stockNote(g.items[0])}</span>}
-                        <button className="btn primary block" disabled={g.items[0].soldOut} onClick={() => open(g.name, g.items[0].price, g.items[0].qrUrl, g.items[0].payUrl, g.items[0].cardPay)}>
+                        <button className="btn primary block" disabled={g.items[0].soldOut} onClick={() => open(g.name, g.items[0].price, g.items[0].qrUrl, g.items[0].payUrl, g.items[0].cardPay, { item: g.items[0] })}>
                           {g.items[0].soldOut ? t("fan.soldOut") : g.items[0].qrUrl || g.items[0].payUrl || g.items[0].cardPay ? t("fan.showQr") : t("fan.buyAtTable")}
                         </button>
                         </>
@@ -89,7 +142,7 @@ export default function PublicPage() {
                                 key={it.id}
                                 className="chip"
                                 disabled={it.soldOut}
-                                onClick={() => open(itemLabel(it), it.price, it.qrUrl, it.payUrl, it.cardPay)}
+                                onClick={() => open(itemLabel(it), it.price, it.qrUrl, it.payUrl, it.cardPay, { item: it })}
                                 aria-label={it.soldOut ? t("fan.itemSoldOutAria", { label: itemLabel(it) }) : itemLabel(it)}
                               >
                                 <b>{it.variant || t("common.oneSize")}</b>
@@ -119,7 +172,7 @@ export default function PublicPage() {
                           </div>
                           <span className="tag">{money(b.price, cur)}</span>
                         </div>
-                        <button className="btn primary block" onClick={() => open(b.name, b.price, b.qrUrl, b.payUrl, b.cardPay)}>
+                        <button className="btn primary block" onClick={() => open(b.name, b.price, b.qrUrl, b.payUrl, b.cardPay, { bundle: b })}>
                           {b.qrUrl || b.payUrl || b.cardPay ? t("fan.showQr") : t("fan.buyAtTable")}
                         </button>
                       </article>
@@ -135,7 +188,7 @@ export default function PublicPage() {
         </div>
       </main>
       {viewer && <PhotoViewer photos={viewer.photos} start={viewer.start} title={viewer.title} onClose={() => setViewer(null)} />}
-      {qr && <QrPopup src={qr.src} title={qr.title} sub={qr.sub} payUrl={qr.payUrl} cardPay={qr.cardPay} onClose={() => setQr(null)} />}
+      {qr && <QrPopup src={qr.src} title={qr.title} sub={qr.sub} payUrl={qr.payUrl} cardPay={qr.cardPay} card={cardFor()} onClose={() => setQr(null)} />}
     </>
   );
 }

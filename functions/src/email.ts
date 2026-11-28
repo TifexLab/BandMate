@@ -18,3 +18,14 @@ export function ticketMail(lang: "sk" | "en", o: { bandName: string; ticketName:
     : `<p>Thank you for your purchase!</p><p><b>${esc(o.ticketName)}</b> (${esc(o.bandName)})<br>${esc(o.dateText)}<br>Tickets: ${o.qty}</p><p>Your tickets (each with its own QR code) are attached as a PDF. Show the QR code at the door. Each code is valid once per day.</p>`;
   return { subject, html };
 }
+
+/** The buyer's receipt for merch paid by card: nothing is shipped, the band hands it over (at the table). */
+export function merchMail(lang: "sk" | "en", o: { bandName: string; lines: { label: string; detail?: string; qty: number }[]; totalText: string }): { subject: string; html: string } {
+  const sk = lang === "sk";
+  const rows = o.lines.map((l) => `<li>${l.qty}× ${esc(l.label)}${l.detail ? ` (${esc(l.detail)})` : ""}</li>`).join("");
+  const subject = sk ? `Potvrdenie nákupu: ${o.bandName}` : `Your purchase: ${o.bandName}`;
+  const html = sk
+    ? `<p>Ďakujeme za nákup!</p><p><b>${esc(o.bandName)}</b></p><ul>${rows}</ul><p>Zaplatené kartou: ${esc(o.totalText)} (vrátane servisného poplatku).</p><p>Tovar ti odovzdá kapela osobne pri svojom stole, stačí ukázať tento e-mail.</p>`
+    : `<p>Thank you for your purchase!</p><p><b>${esc(o.bandName)}</b></p><ul>${rows}</ul><p>Paid by card: ${esc(o.totalText)} (including the service fee).</p><p>The band hands your items over in person at their table, just show this e-mail.</p>`;
+  return { subject, html };
+}
