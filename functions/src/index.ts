@@ -89,7 +89,9 @@ export const createTicketCheckout = onCall({ region: REGION, secrets: [STRIPE_SE
     metadata,
     success_url: `${ret}?paid=1`,
     cancel_url: ret,
-  }).catch(stripeFail);
+    // New Stripe accounts have "Managed Payments" (Stripe as merchant of record) on by default, which cannot be combined with Connect fees.
+    managed_payments: { enabled: false },
+  } as Stripe.Checkout.SessionCreateParams).catch(stripeFail);
   return { url: session.url };
 });
 
