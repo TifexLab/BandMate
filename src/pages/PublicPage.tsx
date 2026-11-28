@@ -5,13 +5,14 @@ import { bandCol } from "../lib/scope";
 import { useLiveQuery } from "../lib/live";
 import { gkey, groupItems, itemLabel, money, priceTag, sizeRank } from "../lib/format";
 import { startMerchCheckout } from "../lib/stripe";
+import { useCart } from "../lib/cart";
 import { useSettings } from "../state/settings";
 import { useAuth, isStaff } from "../state/auth";
 import { useTenant } from "../state/tenant";
 import { useT, currentLang } from "../i18n";
 import LangSwitch from "../components/LangSwitch";
 import { LogoBackdrop, TopBar } from "../components/brand";
-import { Loading, PhotoCarousel, PhotoViewer, QrPopup, type CardPay } from "../components/ui";
+import { Loading, PhotoCarousel, PhotoViewer, QrPopup, Sheet, type CardPay } from "../components/ui";
 import { isEnded } from "../lib/tickets";
 import type { Bundle, Item, Photo, Ticket } from "../types";
 
@@ -29,6 +30,10 @@ export default function PublicPage() {
   const upcomingTickets = tickets.data.filter((x) => !isEnded(x)).sort((a, b) => a.startDate.localeCompare(b.startDate));
   const [qr, setQr] = useState<{ src: string | null; title: string; sub: string; price: number; payUrl?: string | null; cardPay?: boolean; item?: Item; bundle?: Bundle } | null>(null);
   const [picked, setPicked] = useState<(string | null)[]>([]);
+  /** After tapping a product: first "add to cart or pay now", then (pay now) the payment options. */
+  const [stage, setStage] = useState<"choice" | "pay">("choice");
+  const [cartOpen, setCartOpen] = useState(false);
+  const cart = useCart(bandId);
   const paid = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("paid") === "1";
   const [viewer, setViewer] = useState<{ photos: Photo[]; start: number; title: string } | null>(null);
   const cur = settings.currency;
@@ -38,6 +43,7 @@ export default function PublicPage() {
   const open = (title: string, price: number, src: string | null, payUrl?: string | null, cardPay?: boolean, what?: { item?: Item; bundle?: Bundle }) => {
     setQr({ src, title, sub: money(price, cur), price, payUrl, cardPay, ...what });
     setPicked([]);
+    setStage("choice");
   };
 
   // A bundle bought by card: one size choice for every piece of every part.
@@ -84,6 +90,18 @@ export default function PublicPage() {
       };
     }
     return undefined;
+  };
+
+  const addToCart = () => {
+    if (!qr) return;
+    if (qr.item) cart.add({ kind: "item", refId: qr.item.id, label: itemLabel(qr.item), price: qr.item.price, picks: [{ itemId: qr.item.id, qty: 1 }] });
+    else if (qr.bundle) {
+      const m: Record<string, number> = {};
+      chosen.forEach((id) => id && (m[id] = (m[id] || 0) + 1));
+      const detail = Object.entries(m).map(([id, n]) => { const it = items.data.find((x) => x.id === id); return `${n > 1 ? n + "× " : ""}${itemLabel(it)}`; }).join(", ");
+      cart.add({ kind: "bundle", refId: qr.bundle.id, label: qr.bundle.name, detail, price: qr.bundle.price, picks: Object.entries(m).map(([itemId, qty]) => ({ itemId, qty })) });
+    }
+    setQr(null);
   };
 
   return (
@@ -187,8 +205,64 @@ export default function PublicPage() {
           </footer>
         </div>
       </main>
+      {cart.count > 0 && !qr && (
+        <div className="fancart">
+          <button className="basket-in" onClick={() => setCartOpen(true)}>
+            <span className="cnt num">{t("fan.cartBar", { n: cart.count })}</span>
+            <span className="tot num">{money(cart.total, cur)}</span>
+            <span className="go">{t("fan.cartOpen")}</span>
+          </button>
+        </div>
+      )}
+      {cartOpen && (
+        <Sheet title={t("fan.cartTitle")} onClose={() => setCartOpen(false)}>
+          {cart.lines.length === 0 ? <p className="note">{t("fan.cartEmpty")}</p> : (
+            <>
+              {cart.lines.map((l) => (
+                <div className="pick" key={l.key}>
+                  <h4>{l.label}</h4>
+                  {l.detail && <div className="sub">{l.detail}</div>}
+                  <div className="actions">
+                    <button className="btn ghost sm" onClick={() => cart.change(l.key, -1)} aria-label="−">−</button>
+                    <b className="num">{l.qty}</b>
+                    <button className="btn ghost sm" onClick={() => cart.change(l.key, 1)} aria-label="+">+</button>
+                    <span className="num">{money(l.price * l.qty, cur)}</span>
+                    <button className="btn ghost sm" onClick={() => cart.remove(l.key)}>{t("fan.cartRemove")}</button>
+                  </div>
+                </div>
+              ))}
+              <p className="qr-sub">{t("fan.cartTotal", { total: money(cart.total, cur) })}</p>
+              <p className="notice">{t("fan.cartSoon")}</p>
+            </>
+          )}
+          <button className="btn ghost block" onClick={() => setCartOpen(false)}>{t("fan.cartContinue")}</button>
+        </Sheet>
+      )}
       {viewer && <PhotoViewer photos={viewer.photos} start={viewer.start} title={viewer.title} onClose={() => setViewer(null)} />}
-      {qr && <QrPopup src={qr.src} title={qr.title} sub={qr.sub} payUrl={qr.payUrl} cardPay={qr.cardPay} card={cardFor()} onClose={() => setQr(null)} />}
+      {qr && stage === "choice" && (
+        <Sheet title={qr.title} onClose={() => setQr(null)}>
+          <p className="qr-sub">{qr.sub}</p>
+          {qr.bundle && slots.some((s) => s.options.length > 1) && (
+            <div className="payopt">
+              <span className="hint">{t("fan.chooseSizes")}</span>
+              {slots.map((s, i) => (
+                <label className="field" key={i}>
+                  <span className="label">{s.name}</span>
+                  <select value={chosen[i] ?? ""} onChange={(e) => setPicked(() => { const n = chosen.slice(); n[i] = e.target.value || null; return n; })}>
+                    <option value="">{t("fan.chooseSize")}</option>
+                    {s.options.map((o) => <option key={o.id} value={o.id}>{o.variant || t("common.oneSize")}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+          )}
+          <div className="payopts">
+            <button className="btn primary block" disabled={!!qr.bundle && (slots.length === 0 || !chosen.every(Boolean))} onClick={addToCart}>{t("fan.addToCart")}</button>
+            <button className="btn ghost block" onClick={() => setStage("pay")}>{t("fan.payNow")}</button>
+          </div>
+        </Sheet>
+      )}
+      {qr && stage === "pay" && <QrPopup src={qr.src} title={qr.title} sub={qr.sub} payUrl={qr.payUrl} cardPay={qr.cardPay} card={cardFor()} onClose={() => setQr(null)} />}
     </>
   );
 }
