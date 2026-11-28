@@ -9,6 +9,7 @@ import { recordSale, setSaleUndone } from "../../lib/ops";
 import { errorText } from "../../lib/format";
 import { useT } from "../../i18n";
 import { Icon, QrFull, Sheet } from "../../components/ui";
+import GigBar from "./GigBar";
 import type { BasketLine, Bundle, Item, Method } from "../../types";
 
 export function basketMap(basket: BasketLine[]) {
@@ -48,11 +49,14 @@ export default function Sell() {
 
   if (!groups.length && !bundles.length)
     return (
+      <>
+      <GigBar />
       <div className="empty">
         <h3>{t("sell.emptyTitle")}</h3>
         <p>{t("sell.emptyText")}</p>
         <Link className="btn primary" to="/band/stock">{t("sell.addStock")}</Link>
       </div>
+      </>
     );
 
   const count = basket.reduce((t, l) => t + l.qty, 0);
@@ -60,6 +64,7 @@ export default function Sell() {
 
   return (
     <>
+      <GigBar />
       <h2 className="sec">{t("sell.tapSize")}</h2>
       <div className="grid">
         {groups.map((g) => {

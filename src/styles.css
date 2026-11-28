@@ -71,12 +71,12 @@ img { max-width: 100%; }
   font-family: var(--f-display); font-stretch: 72%; font-weight: 900; font-size: 1.6rem; line-height: 1;
   text-transform: uppercase; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.gig {
-  display: inline-flex; align-items: center; gap: 6px; border: 1px dashed var(--muted); background: transparent;
-  border-radius: 999px; padding: 6px 12px; font-size: .85rem; max-width: 50%; white-space: nowrap; overflow: hidden;
-}
-.gig span:last-child { overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 480px) { .band span { font-size: 1.25rem; } .band img { height: 28px; } .gig { max-width: 42%; font-size: .78rem; padding: 5px 10px; } }
+@media (max-width: 480px) { .band span { font-size: 1.25rem; } .band img { height: 28px; } }
+.gigbar { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; border: 1px dashed var(--muted); background: transparent; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; min-height: 48px; }
+.gigbar-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.gigbar-txt small { color: var(--muted); font-size: .72rem; }
+.gigbar-txt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gigbar-act { flex: none; font-weight: 700; color: var(--primary); font-size: .85rem; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); flex: none; }
 
 .hero { padding: calc(28px + var(--safe-top)) var(--gutter-r) 8px var(--gutter-l); }

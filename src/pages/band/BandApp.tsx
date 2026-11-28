@@ -1,4 +1,3 @@
-import { useState, type FormEvent } from "react";
 import { Route, Routes } from "react-router-dom";
 import { Link, NavLink, Navigate } from "../../lib/nav";
 import { signOut } from "firebase/auth";
@@ -8,11 +7,8 @@ import { useT, type Key } from "../../i18n";
 import LangSwitch from "../../components/LangSwitch";
 import { BandDataProvider, useBand } from "../../state/band";
 import { useSettings } from "../../state/settings";
-import { useToast } from "../../state/toast";
-import { saveDoc } from "../../lib/ops";
-import { errorText } from "../../lib/format";
 import { LogoBackdrop } from "../../components/brand";
-import { Loading, Sheet } from "../../components/ui";
+import { Loading } from "../../components/ui";
 import Sell from "./Sell";
 import Stock from "./Stock";
 import Bundles from "./Bundles";
@@ -71,8 +67,7 @@ function Layout() {
   const t = useT();
   const { profile } = useAuth();
   const { settings } = useSettings();
-  const { band, ready, users } = useBand();
-  const [gigOpen, setGigOpen] = useState(false);
+  const { ready, users } = useBand();
   const admin = profile?.role === "admin";
   const pendingCount = users.filter((u) => u.role === "pending").length;
   const tabs = admin ? [...TABS, USERS_TAB] : TABS;
@@ -86,10 +81,6 @@ function Layout() {
             {settings.logoInHeader && settings.logoUrl && <img src={settings.logoUrl} alt="" />}
             <span>{settings.bandName || "BandMate"}</span>
           </Link>
-          <button className="gig" onClick={() => setGigOpen(true)}>
-            <span className="dot" />
-            <span>{band.gig ? <b>{band.gig}</b> : t("gig.set")}</span>
-          </button>
           <LangSwitch />
         </div>
       </header>
@@ -124,42 +115,6 @@ function Layout() {
           ))}
         </div>
       </nav>
-      {gigOpen && <GigSheet onClose={() => setGigOpen(false)} />}
     </>
-  );
-}
-
-function GigSheet({ onClose }: { onClose: () => void }) {
-  const t = useT();
-  const { band, sales } = useBand();
-  const toast = useToast();
-  const [gig, setGig] = useState(band.gig);
-  const recent = [...new Set(sales.map((s) => s.gig).filter(Boolean))].slice(0, 6);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    saveDoc("settings/band", { gig: gig.trim() }).catch((x) => toast(errorText(x)));
-    toast(gig.trim() ? t("gig.selling", { gig: gig.trim() }) : t("gig.cleared"));
-    onClose();
-  };
-  return (
-    <Sheet title={t("gig.title")} onClose={onClose}>
-      <form className="stack" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="gName">{t("gig.where")}</label>
-          <input id="gName" autoFocus value={gig} onChange={(e) => setGig(e.target.value)} placeholder={t("gig.ph")} />
-          <span className="hint">{t("gig.hint")}</span>
-        </div>
-        {recent.length > 0 && (
-          <div className="sizes">
-            {recent.map((g) => (
-              <button type="button" key={g} className="btn ghost sm" onClick={() => setGig(g)}>
-                {g}
-              </button>
-            ))}
-          </div>
-        )}
-        <button className="btn primary block">{t("gig.start")}</button>
-      </form>
-    </Sheet>
   );
 }
