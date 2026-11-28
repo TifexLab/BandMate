@@ -2,6 +2,7 @@ import { Link } from "../lib/nav";
 import { query, where } from "firebase/firestore";
 import { bandCol } from "../lib/scope";
 import { useLiveQuery } from "../lib/live";
+import AltPrice from "../components/AltPrice";
 import { money } from "../lib/format";
 import { isEnded } from "../lib/tickets";
 import { useSettings } from "../state/settings";
@@ -48,6 +49,7 @@ export default function TicketsListPage() {
                     </div>
                     <span className="tag">{money(x.price, settings.currency)}</span>
                   </div>
+                  <AltPrice amount={x.price} />
                   <Link className="btn primary block" to={`/listok/${x.id}`}>{t("tk.fanBuy")}</Link>
                 </article>
               ))}

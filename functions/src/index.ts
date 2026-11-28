@@ -4,12 +4,14 @@
 //   stripeWebhook        (HTTPS, Stripe)         -> after a verified payment: paid codes, sale, PDF + e-mail; keeps the band's Connect status up to date
 // NOT yet run against Stripe (no keys were available when this was written): test in Stripe TEST mode first.
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineSecret, defineString } from "firebase-functions/params";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import Stripe from "stripe";
 import { createPaidCodes } from "./codes";
 import { serviceFeeCents } from "./fees";
+import { ECB_URL, parseEcbRates } from "./rates";
 import { createMerchOrder, picksTotal, type PendingLine } from "./merch";
 import { buildTicketsPdf } from "./ticketPdf";
 import { sendMail, ticketMail, merchMail } from "./email";
@@ -241,4 +243,13 @@ export const stripeWebhook = onRequest({ region: REGION, secrets: [STRIPE_SECRET
     console.error("webhook failed", event.type, e);
     res.status(500).send("error"); // Stripe retries; createPaidCodes and emailedAt make a retry safe
   }
+});
+
+/** Every 6 hours: store the ECB's latest EUR reference rates in the public doc `rates/latest` (the ECB publishes once per working day). On any failure the last good rates stay. */
+export const updateRates = onSchedule({ region: REGION, schedule: "every 6 hours", timeZone: "Europe/Bratislava" }, async () => {
+  const res = await fetch(ECB_URL);
+  if (!res.ok) throw new Error(`ECB answered ${res.status}`);
+  const parsed = parseEcbRates(await res.text());
+  if (!parsed) throw new Error("ECB answer was not understood");
+  await db.doc("rates/latest").set({ ...parsed, updatedAt: Date.now() });
 });

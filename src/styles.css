@@ -135,6 +135,8 @@ h2.sec {
 .tile-top > div { min-width: 0; }
 .tile h3 { font-family: var(--f-display); font-stretch: 85%; font-weight: 800; font-size: 1.25rem; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
 .tile .sub { font-size: .85rem; color: var(--muted); margin-top: 3px; }
+.altprice { display: block; color: var(--muted); font-size: .82rem; margin: 2px 0 6px; }
+.altprice small { display: block; font-size: .72rem; opacity: .85; }
 .tag { font-family: var(--f-tag); font-size: 1.3rem; line-height: 1; color: var(--primary); transform: rotate(-4deg); white-space: nowrap; flex: none; padding-top: 2px; }
 .sizes { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {

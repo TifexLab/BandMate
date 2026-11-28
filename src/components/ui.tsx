@@ -85,7 +85,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 /** Card payment inside the fan's payment sheet (merch): `unit` = price of one piece, `extra` = e.g. the size pickers of a bundle, `fixedQty` = no quantity choice. */
 export interface CardPay { unit: number; cur: string; ready?: boolean; fixedQty?: boolean; extra?: ReactNode; onPay: (qty: number) => Promise<void> }
 
-export function QrPopup({ src, title, sub, payUrl, cardPay, card, code, codeMail, codeQr, onClose }: { src: string | null; title: string; sub?: string; payUrl?: string | null; cardPay?: boolean; card?: CardPay; code?: string | null; codeMail?: string; codeQr?: string; onClose: () => void }) {
+export function QrPopup({ src, title, sub, payUrl, cardPay, card, alt, code, codeMail, codeQr, onClose }: { src: string | null; title: string; sub?: string; payUrl?: string | null; cardPay?: boolean; card?: CardPay; alt?: ReactNode; code?: string | null; codeMail?: string; codeQr?: string; onClose: () => void }) {
   const t = useT();
   const [qty, setQty] = useState(1);
   const [cardBusy, setCardBusy] = useState(false);
@@ -96,6 +96,7 @@ export function QrPopup({ src, title, sub, payUrl, cardPay, card, code, codeMail
   return (
     <Sheet title={title} onClose={onClose}>
       {sub && <p className="qr-sub">{sub}</p>}
+      {alt}
       {canPayHere ? (
         <>
           <div className="payopts">

@@ -7,6 +7,7 @@ import { money } from "../lib/format";
 import QRCode from "qrcode";
 import { CARD_CHECKOUT_ENABLED } from "../lib/plans";
 import { startTicketCheckout } from "../lib/stripe";
+import AltPrice from "../components/AltPrice";
 import { serviceFeeCents, totalChargeCents } from "../lib/fees";
 import { checkUrl, isEnded, isSoldOut, issueCode, mailtoCode } from "../lib/tickets";
 import { useSettings } from "../state/settings";
@@ -81,6 +82,7 @@ export default function TicketPage() {
               <p className="note">{tk.endDate && tk.endDate !== tk.startDate ? `${dmy(tk.startDate)} – ${dmy(tk.endDate)}` : dmy(tk.startDate)}{tk.time ? ` · ${tk.time}` : ""}</p>
               {tk.place && <p className="note">{tk.place}</p>}
               <p className="tag big">{money(tk.price, cur)}</p>
+              <AltPrice amount={tk.price} />
               {paidBack && <p className="notice">{t("tk.paidThanks")}</p>}
               {ended ? <p className="notice">{t("tk.eventEnded")}</p> : soldOut ? <p className="notice">{t("tk.soldOut")}</p> : !hasPay ? <p className="notice">{t("tk.payAtDoor")}</p> : (
                 <div className="stack">

@@ -11,6 +11,7 @@ import { ExtendButton, UsageCard } from "../../components/plans";
 import StockViewCard from "../../components/StockViewCard";
 import DirectoryCard from "../../components/DirectoryCard";
 import PaymentsCard from "../../components/PaymentsCard";
+import CurrenciesCard from "../../components/CurrenciesCard";
 import ContactAdminCard from "../../components/ContactAdminCard";
 import InstallCard from "../../components/InstallCard";
 import Help from "../../components/Help";
@@ -38,6 +39,7 @@ export default function SettingsPage() {
       <InstallCard />
       <Help />
       <BandSection />
+      <CurrenciesCard />
       <StockViewCard />
       <PaymentsCard />
       <DirectoryCard />

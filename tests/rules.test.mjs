@@ -511,6 +511,14 @@ test("directory: anyone reads it; only that band's own admin (or the operator) l
   await assertSucceeds(setDoc(doc(as(ids.platform), "directory", "b"), { ...entry, name: "Band b" }));
 });
 
+test("rates: anyone reads the exchange rates, nobody (not even staff or the operator) writes them from a browser", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), "rates", "latest"), { base: "EUR", date: "2026-11-27", rates: { EUR: 1, HUF: 400 }, updatedAt: 1 }); });
+  await assertSucceeds(getDoc(doc(fan(), "rates", "latest")));
+  await assertFails(setDoc(doc(as(ids.adminA), "rates", "latest"), { base: "EUR", rates: { HUF: 1 } }));
+  await assertFails(setDoc(doc(as(ids.platform), "rates", "latest"), { base: "EUR", rates: { HUF: 1 } }));
+  await assertFails(setDoc(doc(fan(), "rates", "latest"), { base: "EUR", rates: { HUF: 1 } }));
+});
+
 test("tickets: fans read visible events and create unused payment codes only; staff run them; no cross-band", async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();

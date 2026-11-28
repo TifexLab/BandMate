@@ -127,6 +127,10 @@ export interface PublicSettings {
   logoInHeader: boolean;
   topBar: TopBarSettings;
   stockView?: StockView;
+  /** Other currencies (ISO codes) fans additionally see approximate prices in; display only. */
+  extraCurrencies?: string[];
+  /** Hand-set rates (1 unit of the main currency = X of that currency), overriding the automatic ECB rate. */
+  rateOverrides?: Record<string, number>;
 }
 
 export interface BandSettings {

@@ -6,6 +6,7 @@ import { useLiveQuery } from "../lib/live";
 import { gkey, groupItems, itemLabel, money, priceTag, sizeRank } from "../lib/format";
 import { startMerchCheckout } from "../lib/stripe";
 import { useCart } from "../lib/cart";
+import AltPrice from "../components/AltPrice";
 import { serviceFeeCents, totalChargeCents } from "../lib/fees";
 import { useSettings } from "../state/settings";
 import { useAuth, isStaff } from "../state/auth";
@@ -164,6 +165,7 @@ export default function PublicPage() {
                         <h3>{g.name}</h3>
                         <span className="tag">{priceTag(g.items, cur)}</span>
                       </div>
+                      <AltPrice amount={Math.min(...g.items.map((i) => Number(i.price) || 0))} plus={new Set(g.items.map((i) => Number(i.price) || 0)).size > 1} />
                       {single ? (
                         <>
                         {!g.items[0].soldOut && stockNote(g.items[0]) && <span className={`stocknote ${g.items[0].low ? "low" : ""}`}>{stockNote(g.items[0])}</span>}
@@ -209,6 +211,7 @@ export default function PublicPage() {
                           </div>
                           <span className="tag">{money(b.price, cur)}</span>
                         </div>
+                        <AltPrice amount={b.price} />
                         <button className="btn primary block" onClick={() => open(b.name, b.price, b.qrUrl, b.payUrl, b.cardPay, { bundle: b })}>
                           {b.qrUrl || b.payUrl || b.cardPay ? t("fan.showQr") : t("fan.buyAtTable")}
                         </button>
@@ -260,6 +263,7 @@ export default function PublicPage() {
       {qr && stage === "choice" && (
         <Sheet title={qr.title} onClose={() => setQr(null)}>
           <p className="qr-sub">{qr.sub}</p>
+          <AltPrice amount={qr.price} />
           {qr.bundle && slots.some((s) => s.options.length > 1) && (
             <div className="payopt">
               <span className="hint">{t("fan.chooseSizes")}</span>
@@ -280,7 +284,7 @@ export default function PublicPage() {
           </div>
         </Sheet>
       )}
-      {qr && stage === "pay" && <QrPopup src={qr.src} title={qr.title} sub={qr.sub} payUrl={qr.payUrl} cardPay={qr.cardPay} card={cardFor()} onClose={() => setQr(null)} />}
+      {qr && stage === "pay" && <QrPopup src={qr.src} title={qr.title} sub={qr.sub} payUrl={qr.payUrl} cardPay={qr.cardPay} card={cardFor()} alt={<AltPrice amount={qr.price} note />} onClose={() => setQr(null)} />}
     </>
   );
 }

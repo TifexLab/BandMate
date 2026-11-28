@@ -5,6 +5,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { PDFDocument } from "pdf-lib";
 import { createPaidCodes, checkUrl } from "../lib/codes.js";
 import { createMerchOrder } from "../lib/merch.js";
+import { parseEcbRates } from "../lib/rates.js";
 import { buildTicketsPdf } from "../lib/ticketPdf.js";
 import { sendMail, ticketMail, merchMail } from "../lib/email.js";
 import { totalChargeCents as serverFee, serviceFeeCents as serverSvc } from "../lib/fees.js";
@@ -111,4 +112,13 @@ test("the merch receipt is in the buyer's language and escapes names", () => {
   const sk = merchMail("sk", { bandName: "A<B>", lines: [{ label: "Tričko M", qty: 2 }], totalText: "43,86 €" });
   assert.match(sk.html, /2× Tričko M/); assert.match(sk.html, /A&lt;B&gt;/); assert.match(sk.html, /osobne/);
   assert.match(merchMail("en", { bandName: "A", lines: [], totalText: "1 €" }).html, /in person/);
+});
+
+test("the ECB rates XML is parsed, and anything odd is refused", () => {
+  const xml = `<?xml version="1.0"?><gesmes:Envelope><Cube><Cube time='2026-11-27'><Cube currency='USD' rate='1.0542'/><Cube currency='CZK' rate='25.205'/><Cube currency='HUF' rate='408.5'/><Cube currency='PLN' rate='4.2'/><Cube currency='GBP' rate='0.83'/><Cube currency='CHF' rate='0.94'/></Cube></Cube></gesmes:Envelope>`;
+  const r = parseEcbRates(xml);
+  assert.equal(r.date, "2026-11-27"); assert.equal(r.base, "EUR");
+  assert.deepEqual({ EUR: r.rates.EUR, CZK: r.rates.CZK, HUF: r.rates.HUF }, { EUR: 1, CZK: 25.205, HUF: 408.5 });
+  assert.equal(parseEcbRates("<html>error</html>"), null);
+  assert.equal(parseEcbRates("<Cube time='2026-11-27'><Cube currency='USD' rate='abc'/></Cube>"), null);
 });

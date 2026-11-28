@@ -38,6 +38,12 @@ service cloud.firestore {
       allow list, write: if platformAdmin();
     }
 
+    // Exchange rates (ECB, base EUR) for the optional "prices in other currencies" display. Anyone reads them; only the server (Admin SDK) writes.
+    match /rates/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // Public directory of bands that chose to be listed on the BandMate home page: { name, logoUrl, updatedAt }.
     // Anyone may read it. Only an active admin of that band (or the operator) can add, change or remove its own entry,
     // and nothing else about the band is exposed by it. A band is listed only while its entry exists (default: not listed).
