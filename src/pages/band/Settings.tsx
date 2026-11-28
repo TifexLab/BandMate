@@ -31,6 +31,7 @@ const CURRENCIES = ["€", "Kč", "zł", "Ft", "£", "$", "kr", "CHF"];
 
 export default function SettingsPage() {
   const t = useT();
+  const { isPlatform } = useAuth(); // the screen check is for the BandMate operator only
   return (
     <div className="flow">
       <PlanSection />
@@ -45,7 +46,7 @@ export default function SettingsPage() {
       <AccountSection />
       <ContactAdminCard />
       <DeleteBandCard />
-      <p className="note center"><Link to="/diag">{t("diag.link")}</Link></p>
+      {isPlatform && <p className="note center"><Link to="/diag">{t("diag.link")}</Link></p>}
     </div>
   );
 }

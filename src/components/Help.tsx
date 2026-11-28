@@ -30,9 +30,17 @@ const TOPICS: { id: string; bullets: number; icon: ReactNode }[] = [
 export default function Help() {
   const t = useT();
   const [open, setOpen] = useState<string | null>(null);
+  const [all, setAll] = useState(false); // the whole manual is folded away until the user opens it
   return (
-    <section className="card help">
-      <h2 className="card-h">{t("help.title")}</h2>
+    <section className={`card help ${all ? "open" : ""}`}>
+      <button type="button" className="help-toggle" aria-expanded={all} aria-controls="help-all" onClick={() => setAll(!all)}>
+        <h2 className="card-h">{t("help.title")}</h2>
+        <svg className="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      <div className="help-all" id="help-all" aria-hidden={!all}>
+       <div className="help-all-in">
       <p className="note">{t("help.intro")}</p>
       <div className="acc">
         {TOPICS.map((tp) => {
@@ -60,6 +68,8 @@ export default function Help() {
             </div>
           );
         })}
+      </div>
+       </div>
       </div>
     </section>
   );

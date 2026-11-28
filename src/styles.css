@@ -471,6 +471,15 @@ input[type="range"] { width: 100%; accent-color: var(--primary); }
 
 /* ---- help: expandable manual in Settings ---- */
 .acc { display: flex; flex-direction: column; gap: 8px; }
+.help-toggle { all: unset; box-sizing: border-box; width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+.help-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.help-toggle .card-h { margin: 0; }
+.help.open .help-toggle .acc-chev { transform: rotate(180deg); color: var(--primary); }
+.help-all { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .28s ease, visibility .28s; }
+.help.open .help-all { grid-template-rows: 1fr; visibility: visible; }
+.help-all-in { overflow: hidden; min-height: 0; }
+.help.open .help-all-in { padding-top: 10px; }
+@media (prefers-reduced-motion: reduce) { .help-all { transition: none; } }
 .acc-item { border: 1.5px solid var(--line); border-radius: var(--r); background: var(--sunk); overflow: hidden; transition: border-color .2s, background .2s; }
 .acc-item.open { border-color: var(--primary); background: var(--primary-soft); }
 .acc-head { all: unset; box-sizing: border-box; width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; cursor: pointer; }
