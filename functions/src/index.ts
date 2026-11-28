@@ -27,6 +27,13 @@ const siteBase = (bandId: string) => `https://${PLATFORM_HOST.value()}/b/${bandI
 const dmy = (s: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); return m ? `${Number(m[3])}.${Number(m[2])}.${m[1]}` : s; };
 const todayBratislava = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Bratislava" });
 const stripeClient = () => new Stripe(STRIPE_SECRET_KEY.value());
+/** Stripe's own error text (e.g. "Connect is not enabled") is useful to the admin and safe to show; anything else stays "internal". */
+const stripeFail = (e: unknown): never => {
+  console.error("Stripe call failed", e);
+  if (e instanceof HttpsError) throw e;
+  const msg = e && typeof e === "object" && "message" in e && (e as { type?: string }).type?.startsWith("Stripe") ? String((e as { message: string }).message) : "";
+  throw new HttpsError(msg ? "failed-precondition" : "internal", msg ? `Stripe: ${msg}` : "internal");
+};
 const asLang = (v: unknown): "sk" | "en" => (v === "en" ? "en" : "sk");
 
 /** A band admin starts (or continues) Stripe's own onboarding form for the band's payout account (IBAN + identity check happen in Stripe's form). */
@@ -43,12 +50,12 @@ export const createConnectLink = onCall({ region: REGION, secrets: [STRIPE_SECRE
   const payRef = db.doc(`bands/${bandId}/settings/payments`);
   let accountId = (await payRef.get()).data()?.stripeAccountId as string | undefined;
   if (!accountId) {
-    const acct = await stripe.accounts.create({ type: "express", country, email: req.auth.token.email, capabilities: { card_payments: { requested: true }, transfers: { requested: true } }, metadata: { bandId } });
+    const acct = await stripe.accounts.create({ type: "express", country, email: req.auth.token.email, capabilities: { card_payments: { requested: true }, transfers: { requested: true } }, metadata: { bandId } }).catch(stripeFail);
     accountId = acct.id;
     await payRef.set({ stripeAccountId: accountId, chargesEnabled: false, payoutsEnabled: false, detailsSubmitted: false, updatedAt: Date.now() }, { merge: true });
   }
   const back = `${siteBase(bandId)}/band/settings`;
-  const link = await stripe.accountLinks.create({ account: accountId, refresh_url: back, return_url: back, type: "account_onboarding" });
+  const link = await stripe.accountLinks.create({ account: accountId, refresh_url: back, return_url: back, type: "account_onboarding" }).catch(stripeFail);
   return { url: link.url };
 });
 
@@ -82,7 +89,7 @@ export const createTicketCheckout = onCall({ region: REGION, secrets: [STRIPE_SE
     metadata,
     success_url: `${ret}?paid=1`,
     cancel_url: ret,
-  });
+  }).catch(stripeFail);
   return { url: session.url };
 });
 
