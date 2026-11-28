@@ -234,7 +234,7 @@ export const en = {
   "tk.scanUnpaid": "Payment is not marked as paid. Check it in your bank by the code.",
   "tk.scanLetIn": "Let in (mark used)",
   "tk.scanPaidLetIn": "Paid, let in",
-  "tk.scanNext": "Scan next",
+  "tk.scanNext": "Scan next ticket",
   "tk.codeQrAlt": "QR code of your ticket code",
   "tk.codeQrHint": "At the door you can show this QR code instead of reading the code out.",
   "sup.title": "Contact the BandMate admin",

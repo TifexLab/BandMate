@@ -113,6 +113,9 @@ export function markUnpaid(ticket: Ticket, c: TicketCode) {
 }
 
 /** At the door: mark used for today (also marks it paid if that was not done yet). */
+/** Door staff can't take a ticket's "used today" mark back (switched off on purpose; the function and the button are kept for later). */
+export const UNDO_USED_ENABLED = false;
+
 export function markUsed(ticket: Ticket, c: TicketCode, day: string, by: string, byName: string, gig: string) {
   return markPaid(ticket, c, by, byName, gig, (b) => b.update(codeRef(ticket.id, c), { usedDays: arrayUnion(day) }));
 }

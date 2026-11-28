@@ -9,7 +9,7 @@ import { useToast } from "../../state/toast";
 import { useTenant } from "../../state/tenant";
 import { errorText, money } from "../../lib/format";
 import { cleanPayUrl } from "../../lib/qrdecode";
-import { cleanupEnded, defaultPrefix, deleteCode, deleteTicket, isEnded, markPaid, markUnpaid, markUsed, parseScan, prefixOk, ticketLink, todayLocal, unmarkUsed } from "../../lib/tickets";
+import { UNDO_USED_ENABLED, cleanupEnded, defaultPrefix, deleteCode, deleteTicket, isEnded, markPaid, markUnpaid, markUsed, parseScan, prefixOk, ticketLink, todayLocal, unmarkUsed } from "../../lib/tickets";
 import { useSwipeBack } from "../../lib/swipeBack";
 import { useT } from "../../i18n";
 import { useQr } from "../../components/brand";
@@ -107,6 +107,16 @@ function Detail({ ticket, onBack, onEdit, edit, setEdit }: { ticket: Ticket; onB
   const [filter, setFilter] = useState<"all" | "unpaid" | "paid" | "today">("all");
   const [mode, setMode] = useState<null | "share" | "check">(null);
   const [scan, setScan] = useState<null | { text: string | null; marked: boolean }>(null); // text null = camera is on
+  /** A scanned PAID code that was not used today is let in at once and marked used (nobody has to tap anything); an unpaid one still waits for the door staff to check the bank. */
+  const handleScan = (text: string) => {
+    const p = parseScan(text);
+    const found = p ? codes.data.find((c) => c.id === p.code.toLowerCase()) : undefined;
+    const other = !!p && !!p.ticketId && p.ticketId !== ticket.id;
+    setScan({ text, marked: false });
+    if (found && !other && found.paid && !(found.usedDays || []).includes(day)) {
+      markUsed(ticket, found, day, by, byName, band.gig).then(() => setScan((s) => (s && s.text === text ? { text, marked: true } : s))).catch(fail);
+    }
+  };
   const goBack = () => (mode ? setMode(null) : onBack());
   useSwipeBack(goBack);
   const link = ticketLink(ticket.id);
@@ -199,7 +209,7 @@ function Detail({ ticket, onBack, onEdit, edit, setEdit }: { ticket: Ticket; onB
               {usedToday && <p className="hint err">{t("tk.alreadyUsed")}</p>}
               <div className="actions">
                 {usedToday ? (
-                  <button className="btn ghost sm" onClick={() => unmarkUsed(ticket, c, day).catch(fail)}>{t("tk.undoUsed")}</button>
+                  UNDO_USED_ENABLED && <button className="btn ghost sm" onClick={() => unmarkUsed(ticket, c, day).catch(fail)}>{t("tk.undoUsed")}</button>
                 ) : (
                   <button className="btn primary sm" onClick={() => markUsed(ticket, c, day, by, byName, band.gig).then(() => toast(t("tk.markedUsed"))).catch(fail)}>{t("tk.markUsed")}</button>
                 )}
@@ -217,7 +227,7 @@ function Detail({ ticket, onBack, onEdit, edit, setEdit }: { ticket: Ticket; onB
       {scan && (
         <Sheet title={t("tk.scanTitle")} onClose={() => setScan(null)}>
           {scan.text === null ? (
-            <QrScanner onScan={(text) => setScan({ text, marked: false })} />
+            <QrScanner onScan={handleScan} />
           ) : (() => {
             const p = parseScan(scan.text);
             const found = p ? codes.data.find((c) => c.id === p.code.toLowerCase()) : undefined;
@@ -230,21 +240,23 @@ function Detail({ ticket, onBack, onEdit, edit, setEdit }: { ticket: Ticket; onB
                 ) : (
                   <>
                     <div className="res-code"><b className="mono">{found.code}</b><span className="num">{found.qty}× · {money(ticket.price * found.qty, cur)}</span></div>
-                    {scan.marked && usedToday ? (
-                      <div className="res ok"><b>{t("tk.scanOk")}</b></div>
+                    {scan.marked ? (
+                      <div className="res ok"><b>{found.paid ? t("tk.scanPaid") : t("tk.scanOk")}</b></div>
                     ) : usedToday ? (
                       <div className="res bad"><b>{t("tk.alreadyUsed")}</b></div>
+                    ) : found.paid ? (
+                      <div className="res ok"><b>{t("tk.scanPaid")}</b></div>
                     ) : (
                       <>
-                        {found.paid ? <div className="res ok"><b>{t("tk.scanPaid")}</b></div> : <div className="res warn"><b>{t("tk.scanUnpaid")}</b></div>}
+                        <div className="res warn"><b>{t("tk.scanUnpaid")}</b></div>
                         <button className="btn primary block" onClick={() => markUsed(ticket, found, day, by, byName, band.gig).then(() => setScan({ text: scan.text, marked: true })).catch(fail)}>
-                          {found.paid ? t("tk.scanLetIn") : t("tk.scanPaidLetIn")}
+                          {t("tk.scanPaidLetIn")}
                         </button>
                       </>
                     )}
                   </>
                 )}
-                <button className="btn ghost block" onClick={() => setScan({ text: null, marked: false })}>{t("tk.scanNext")}</button>
+                <button className={`btn ${scan.marked ? "primary" : "ghost"} block`} onClick={() => setScan({ text: null, marked: false })}>{t("tk.scanNext")}</button>
                 <button className="btn ghost block" onClick={() => setScan(null)}>{t("common.close")}</button>
               </div>
             );

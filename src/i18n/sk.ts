@@ -236,7 +236,7 @@ export const sk: Record<Key, string> = {
   "tk.scanUnpaid": "Platba nie je označená ako zaplatená. Skontroluj ju v banke podľa kódu.",
   "tk.scanLetIn": "Pustiť dnu (použitý)",
   "tk.scanPaidLetIn": "Zaplatené, pustiť dnu",
-  "tk.scanNext": "Skenovať ďalší",
+  "tk.scanNext": "Skenovať ďalší lístok",
   "tk.codeQrAlt": "QR kód tvojho kódu lístka",
   "tk.codeQrHint": "Na vstupe môžeš ukázať tento QR kód namiesto nahlas povedaného kódu.",
   "sup.title": "Kontakt na správcu BandMate",

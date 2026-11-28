@@ -127,7 +127,7 @@ email/password, Firestore, Storage), hosted on Vercel, code on GitHub. Setup ste
 - **QR scanner** (`components/QrScanner.tsx`, camera via getUserMedia + `jsqr`, nothing uploaded; HTTPS needed): the QR of a code is `ticketLink(id)?k=<CODE>` (`checkUrl`,
   `parseScan` in `lib/tickets.ts`; a plain phone camera just opens the fan page). The fan's payment sheet shows that QR under the code, so staff can scan instead of typing.
   Result: code not found / other ticket (red), already used today (red, no let-in button), unpaid (yellow "check the bank", button "Paid, let in" = markPaid + used),
-  paid (green, "Let in"), after marking "Entry allowed". Works the same for Stripe later: the server will create the code doc as paid=true and email its QR (same URL format).
+  **paid (green "Paid", marked used AUTOMATICALLY on the scan, nobody taps anything; big "Scan next ticket" button below)**. "Undo used" in the code list is hidden on purpose (`UNDO_USED_ENABLED` in `lib/tickets.ts`, false; the function stays). Works the same for Stripe later: the server will create the code doc as paid=true and email its QR (same URL format).
   Tested with Chromium's fake camera (`--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<y4m made with ffmpeg from a QR png>`).
 - BandMate can NOT verify the payment. At the door staff search the code, check the bank, tap "Used": `usedDays` gets today (once per day; a second try shows a
   warning) and, if not yet paid, `markPaid` records a Sale (method qr, line kind "ticket", no stock picks) and `paidCount += qty` in one batch. Mark paid / unpaid /
