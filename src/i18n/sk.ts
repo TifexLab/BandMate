@@ -777,6 +777,7 @@ export const sk: Record<Key, string> = {
   "help.tickets.b4": "Na vstupe vyber Kontrola vstupeniek a vyhľadaj kód. V internet bankingu skontroluj, že platba s týmto kódom prišla, a klikni na Použitý. Použitím sa zapíše aj predaj. Kód platí raz za deň, druhý pokus ukáže upozornenie.",
   "help.tickets.b5": "Kódy sa zmažú po poslednom dni akcie. Kód môžeš označiť ako zaplatený aj skôr (potom sa počíta do maxima) a pred použitím to vrátiť späť. Lístok má malé tlačidlá Upraviť a Zmazať; zmazanie ide na dva ťuky, zmaže aj jeho kódy a zapísané predaje ostanú.",
   "help.tickets.b6": "V Kontrole vstupeniek ťukni na Skenovať QR kód a namier kameru telefónu na QR na obrazovke fanúšika alebo v jeho e-maile. Appka nájde kód, ukáže či je zaplatený alebo dnes už použitý, a jedným ťuknutím ho pustí dnu. Bez QR môžeš kód vyhľadať ručne.",
+  "help.tickets.b7": "Kontrola pri vstupe bez účtu: otvor lístok, vyber Kontrolný odkaz pre vstup a vytvor odkaz a PIN pre osobu pri vstupe. Vie len skenovať lístky tohto koncertu. Kedykoľvek ho môžeš zrušiť.",
   "help.sales.title": "Tržby",
   "help.sales.lead": "Tržby ukazujú každý predaj: kto predal, čo a ako sa platilo.",
   "help.sales.b1": "Filtruj podľa koncertu a uvidíš tržby za každé vystúpenie, predané kusy a najlepšie predávané.",

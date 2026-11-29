@@ -775,6 +775,7 @@ export const en = {
   "help.tickets.b4": "At the door choose Check tickets and search the code. Check in your banking app that a payment with that code arrived, then tap Used. Marking used also records the sale. A code works once per day, a second try shows a warning.",
   "help.tickets.b5": "Codes are deleted after the last day of the event. You can mark a code paid earlier (it then counts toward the maximum) and undo it before it is used. A ticket has small Edit and Delete buttons; Delete takes two taps and also removes its codes, recorded sales stay.",
   "help.tickets.b6": "In Check tickets tap Scan QR code and point the phone camera at the QR on the fan screen or in their email. The app finds the code, shows if it is paid or already used today, and lets them in with one tap. Without a QR you can search the code by hand.",
+  "help.tickets.b7": "Entrance check without an account: open a ticket, choose Entrance check link and create a link and PIN for the person at the door. They can only scan that concert's tickets. You can cancel it at any time.",
   "help.sales.title": "Sales and takings",
   "help.sales.lead": "Sales lists every sale: who sold it, what, and how it was paid.",
   "help.sales.b1": "Filter by gig to see the takings per show, plus pieces sold and best sellers.",
