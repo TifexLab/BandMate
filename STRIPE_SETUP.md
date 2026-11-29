@@ -33,8 +33,31 @@ Potom pridaj adresu `stripeWebhook` do Stripe (krok 2.2).
 2. Pri lístku zapni „Karta (Stripe)" a otvor jeho odkaz → **Zaplatiť kartou** → testovacia karta `4242 4242 4242 4242`, ľubovoľný dátum a CVC.
 3. Skontroluj: príde e-mail s PDF (každý lístok vlastný QR), v lístku sú kódy ako zaplatené, v Tržbách je predaj, v Stripe je platba s poplatkom aplikácie.
 
-## 6. Ostrý režim
-Až po úspešnom teste: v Stripe prepni na Live, vytvor živý webhook (rovnako ako v kroku 2), nastav tajné kľúče znova na `sk_live_…`/živý `whsec_…` a nasaď.
+## 6. Ostrý režim (Live)
+Najprv nechaj **odpojiť všetky testovacie kapely** v appke (Nastavenia → Online platby → Odpojiť od Stripe), potom:
+1. **Stripe účet aktivuj** (Live): firemné údaje, osoba, bankový účet platformy (sem idú tvoje poplatky). Bez toho Stripe ostré platby nepustí.
+2. **Connect (Live):** Settings → Connect → vyplň profil platformy (popis: kapely predávajú lístky a merch, platforma neručí za tovar), zodpovednosť podľa Express, Express Dashboard (branding).
+3. **Accounts v1 support:** v Live treba zapnúť rovnaký prepínač ako v teste (`dashboard.stripe.com/settings/developers/api-policies/feat_accounts_v1_support`, v Live režime), inak sa pripojený účet nevytvorí.
+4. **Kľúč:** Developers → API keys (Live) → Secret key `sk_live_…` (nikam ho neposielaj).
+5. **Webhooky v Live** (Workbench → Webhooks → Add destination), adresa `https://europe-west1-bandmate-5e67a.cloudfunctions.net/stripeWebhook`:
+   - scope **Your account**, udalosť `checkout.session.completed`
+   - scope **Connected accounts**, udalosť `account.updated`
+   - skopíruj oba `whsec_…` (sú iné než v teste).
+6. **Tajné kľúče a nasadenie** (Cloud Shell):
+```
+cd ~/BandMate && git pull
+npx firebase-tools functions:secrets:set STRIPE_SECRET_KEY --project bandmate-5e67a        # vlož sk_live_…
+npx firebase-tools functions:secrets:set STRIPE_WEBHOOK_SECRET --project bandmate-5e67a    # vlož whsec_LIVE1,whsec_LIVE2 (bez medzery)
+npx firebase-tools deploy --only functions --project bandmate-5e67a
+```
+7. **Pripoj prvú kapelu naostro** (Nastavenia → Online platby → súhlas s podmienkami → Zapnúť) s reálnymi údajmi a IBAN-om.
+8. **Skúšobná ostrá platba:** lístok za najmenej 0,50 €, zaplať reálnou kartou, skontroluj e-mail, predaj, sken QR; potom platbu vráť v Stripe dashboarde (Payments → Refund).
+
+## Pred ostrým spustením skontroluj
+- Podmienky online platieb nech skontroluje právnik (`pterms.*`).
+- Poplatok 1,50 € je tvoj príjem: účtovníkovi daj vedieť (faktúrovanie, DPH).
+- Stripe si za pripojené Express účty a výplaty účtuje platforme (teba) vlastné poplatky: pozri aktuálny Connect cenník a porovnaj s 1,50 €.
+- Nie je postavené: vrátenie peňazí z appky, ochrana pred zneužitím (App Check).
 
 ## Poznámky
 - Servisný poplatok pre kupujúceho (1,50 € za objednávku + poplatok Stripe ≈ 1,5 % + 0,25 €; kapela dostane celú cenu) je v `src/lib/fees.ts` a `functions/src/fees.ts` (musia byť rovnaké; test to kontroluje).
