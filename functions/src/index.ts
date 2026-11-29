@@ -64,6 +64,20 @@ export const createConnectLink = onCall({ region: REGION, secrets: [STRIPE_SECRE
   return { url: link.url };
 });
 
+/** The band's admin opens the Stripe Express Dashboard (balance, payments, payouts, bank account) through a one-time login link. Needs a finished onboarding. */
+export const createStripeDashboardLink = onCall({ region: REGION, secrets: [STRIPE_SECRET_KEY] }, async (req) => {
+  if (!req.auth?.token.email_verified) throw new HttpsError("unauthenticated", "Sign in with a verified e-mail.");
+  const bandId = String(req.data?.bandId || "");
+  if (!/^[a-z0-9-]{3,40}$/.test(bandId)) throw new HttpsError("invalid-argument", "bad request");
+  const member = await db.doc(`bands/${bandId}/members/${req.auth.uid}`).get();
+  if (!member.exists || member.data()?.role !== "admin") throw new HttpsError("permission-denied", "Only a band admin can open the Stripe overview.");
+  const pay = (await db.doc(`bands/${bandId}/settings/payments`).get()).data() as { stripeAccountId?: string; detailsSubmitted?: boolean } | undefined;
+  if (!pay?.stripeAccountId) throw new HttpsError("failed-precondition", "Online payments are not set up for this band.");
+  if (!pay.detailsSubmitted) throw new HttpsError("failed-precondition", "Finish the Stripe verification first, then the overview opens.");
+  const link = await stripeClient().accounts.createLoginLink(pay.stripeAccountId).catch(stripeFail);
+  return { url: link.url };
+});
+
 /** The band's admin pauses, resumes or disconnects online payments. Pause keeps the Stripe account (resume is instant); disconnect removes it at Stripe (refused while money is still to be paid out). */
 export const setCardPayments = onCall({ region: REGION, secrets: [STRIPE_SECRET_KEY] }, async (req) => {
   if (!req.auth?.token.email_verified) throw new HttpsError("unauthenticated", "Sign in with a verified e-mail.");

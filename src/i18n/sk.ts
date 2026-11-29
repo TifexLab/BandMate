@@ -276,6 +276,8 @@ export const sk: Record<Key, string> = {
   "sp.disconnectGo": "Odpojiť od Stripe",
   "sp.disconnecting": "Odpájam…",
   "sp.disconnectedToast": "Odpojené od Stripe",
+  "sp.dashboard": "Otvoriť Stripe prehľad (zostatok a výplaty)",
+  "sp.dashboardHint": "Otvorí tvoju stránku v Stripe, kde vidíš zostatok, platby a výplaty a môžeš zmeniť bankový účet. Prihlásený ostaneš na krátky čas.",
   "sp.enable": "Zapnúť online platby",
   "sp.continue": "Pokračovať v Stripe",
   "sp.adminOnly": "Zapnúť to môže len admin kapely.",

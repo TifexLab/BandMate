@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { bandPath } from "../lib/scope";
-import { setCardPayments, startConnectOnboarding } from "../lib/stripe";
+import { openStripeDashboard, setCardPayments, startConnectOnboarding } from "../lib/stripe";
 import { useAuth } from "../state/auth";
 import { useToast } from "../state/toast";
 import { errorText } from "../lib/format";
@@ -53,6 +53,12 @@ export default function PaymentsCard() {
         <li>{t("sp.how4")}</li>
         <li>{t("sp.how5")}</li>
       </ul>
+      {(state === "active" || state === "paused") && isAdmin && (
+        <>
+          <button className="btn primary block" disabled={busy} onClick={() => { setBusy(true); openStripeDashboard(bandId).then((url) => { window.location.href = url; }).catch((e) => { toast(errorText(e)); setBusy(false); }); }}>{t("sp.dashboard")}</button>
+          <p className="hint">{t("sp.dashboardHint")}</p>
+        </>
+      )}
       {state === "active" && isAdmin && (
         <button className="btn ghost block" disabled={busy} onClick={() => run("pause", t("sp.pausedToast"))}>{t("sp.pause")}</button>
       )}

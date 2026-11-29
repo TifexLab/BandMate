@@ -28,3 +28,8 @@ export async function startMerchCheckout(o: { bandId: string; lines: MerchChecko
 export async function setCardPayments(bandId: string, action: "pause" | "resume" | "disconnect"): Promise<void> {
   await httpsCallable<{ bandId: string; action: string }, { ok: boolean }>(functions(), "setCardPayments")({ bandId, action });
 }
+
+/** Band admin: a one-time link into the Stripe Express Dashboard (balance, payments, payouts, bank account). Returns the URL to go to. */
+export async function openStripeDashboard(bandId: string): Promise<string> {
+  return (await httpsCallable<{ bandId: string }, { url: string }>(functions(), "createStripeDashboardLink")({ bandId })).data.url;
+}

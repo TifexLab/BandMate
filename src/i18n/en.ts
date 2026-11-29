@@ -274,6 +274,8 @@ export const en = {
   "sp.disconnectGo": "Disconnect from Stripe",
   "sp.disconnecting": "Disconnecting…",
   "sp.disconnectedToast": "Disconnected from Stripe",
+  "sp.dashboard": "Open Stripe overview (balance and payouts)",
+  "sp.dashboardHint": "Opens your Stripe page, where you see your balance, payments and payouts and can change your bank account. You stay signed in for a short time.",
   "sp.enable": "Switch on online payments",
   "sp.continue": "Continue in Stripe",
   "sp.adminOnly": "Only a band admin can switch this on.",
