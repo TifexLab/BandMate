@@ -38,7 +38,7 @@ export default function PublicPage() {
   const cart = useCart(bandId);
   const [cartBusy, setCartBusy] = useState(false);
   const [cartErr, setCartErr] = useState("");
-  const cardOk = cart.lines.length > 0 && cart.lines.every((l) => l.cardPay);
+  const cardOk = !settings.onlineOff && cart.lines.length > 0 && cart.lines.every((l) => l.cardPay);
   const payCart = () => {
     setCartBusy(true);
     setCartErr("");
@@ -51,8 +51,10 @@ export default function PublicPage() {
   }, [paid]);
   const [viewer, setViewer] = useState<{ photos: Photo[]; start: number; title: string } | null>(null);
   const cur = settings.currency;
-  const groups = groupItems(items.data);
-  const bundleList = bundles.data.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  // The server marks online payment unavailable (paused / disconnected): fans simply don't get that option.
+  const itemRows = settings.onlineOff ? items.data.map((i) => ({ ...i, cardPay: false })) : items.data;
+  const groups = groupItems(itemRows);
+  const bundleList = (settings.onlineOff ? bundles.data.map((b) => ({ ...b, cardPay: false })) : bundles.data).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
   const open = (title: string, price: number, src: string | null, payUrl?: string | null, cardPay?: boolean, what?: { item?: Item; bundle?: Bundle }) => {
     setQr({ src, title, sub: money(price, cur), price, payUrl, cardPay, ...what });
@@ -66,11 +68,11 @@ export default function PublicPage() {
     if (!b) return [];
     const out: { name: string; options: Item[] }[] = [];
     b.parts.forEach((p) => {
-      const options = items.data.filter((i) => gkey(i.name) === gkey(p.name) && !i.soldOut).sort((a, c) => sizeRank(a.variant) - sizeRank(c.variant));
+      const options = itemRows.filter((i) => gkey(i.name) === gkey(p.name) && !i.soldOut).sort((a, c) => sizeRank(a.variant) - sizeRank(c.variant));
       for (let k = 0; k < (p.qty || 1); k++) out.push({ name: p.name, options });
     });
     return out;
-  }, [qr?.bundle, items.data]);
+  }, [qr?.bundle, itemRows]);
   const chosen = slots.map((s, i) => picked[i] ?? (s.options.length === 1 ? s.options[0].id : null));
   const cardFor = (): CardPay | undefined => {
     if (!qr?.cardPay) return undefined;
@@ -112,7 +114,7 @@ export default function PublicPage() {
     else if (qr.bundle) {
       const m: Record<string, number> = {};
       chosen.forEach((id) => id && (m[id] = (m[id] || 0) + 1));
-      const detail = Object.entries(m).map(([id, n]) => { const it = items.data.find((x) => x.id === id); return `${n > 1 ? n + "× " : ""}${itemLabel(it)}`; }).join(", ");
+      const detail = Object.entries(m).map(([id, n]) => { const it = itemRows.find((x) => x.id === id); return `${n > 1 ? n + "× " : ""}${itemLabel(it)}`; }).join(", ");
       cart.add({ kind: "bundle", refId: qr.bundle.id, label: qr.bundle.name, detail, price: qr.bundle.price, cardPay: !!qr.bundle.cardPay, picks: Object.entries(m).map(([itemId, qty]) => ({ itemId, qty })) });
     }
     setQr(null);

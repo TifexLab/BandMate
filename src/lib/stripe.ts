@@ -23,3 +23,8 @@ export async function startMerchCheckout(o: { bandId: string; lines: MerchChecko
   const r = await httpsCallable<typeof o, { url: string }>(functions(), "createMerchCheckout")(o);
   return r.data.url;
 }
+
+/** Band admin: pause online payments (the Stripe account stays), resume them, or disconnect completely (removes the Stripe account; refused while money is still to be paid out). */
+export async function setCardPayments(bandId: string, action: "pause" | "resume" | "disconnect"): Promise<void> {
+  await httpsCallable<{ bandId: string; action: string }, { ok: boolean }>(functions(), "setCardPayments")({ bandId, action });
+}

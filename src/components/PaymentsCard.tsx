@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { bandPath } from "../lib/scope";
-import { startConnectOnboarding } from "../lib/stripe";
+import { setCardPayments, startConnectOnboarding } from "../lib/stripe";
 import { useAuth } from "../state/auth";
 import { useToast } from "../state/toast";
 import { errorText } from "../lib/format";
@@ -11,6 +11,7 @@ import { money } from "../lib/format";
 import { useSettings } from "../state/settings";
 import { useTenant } from "../state/tenant";
 import { useT } from "../i18n";
+import { Sheet } from "./ui";
 import type { PaymentsState } from "../types";
 
 /** Settings card: take card payments through Stripe (tickets, later merch). Pay as you go: a fee per payment, no monthly fee. */
@@ -24,7 +25,19 @@ export default function PaymentsCard() {
   const doc = useLiveDoc<PaymentsState>(() => bandPath("settings/payments"), `payments-${bandId}`);
   const p = doc.data;
   const cur = settings.currency;
-  const state = p?.chargesEnabled && p?.payoutsEnabled ? "active" : p?.stripeAccountId ? "pending" : "off";
+  const state = p?.paused && p?.stripeAccountId ? "paused" : p?.chargesEnabled && p?.payoutsEnabled ? "active" : p?.stripeAccountId ? "pending" : "off";
+  const isAdmin = profile?.role === "admin";
+  const [confirm, setConfirm] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [err, setErr] = useState("");
+  const run = (action: "pause" | "resume" | "disconnect", done: string) => {
+    setBusy(true);
+    setErr("");
+    setCardPayments(bandId, action)
+      .then(() => { toast(done); setConfirm(false); setTyped(""); })
+      .catch((e) => (action === "disconnect" ? setErr(errorText(e)) : toast(errorText(e))))
+      .finally(() => setBusy(false));
+  };
   const example = 1000;
   const bm = money(BANDMATE_FEE_CENTS / 100, cur);
 
@@ -40,7 +53,16 @@ export default function PaymentsCard() {
         <li>{t("sp.how4")}</li>
         <li>{t("sp.how5")}</li>
       </ul>
-      {state !== "active" && (
+      {state === "active" && isAdmin && (
+        <button className="btn ghost block" disabled={busy} onClick={() => run("pause", t("sp.pausedToast"))}>{t("sp.pause")}</button>
+      )}
+      {state === "paused" && isAdmin && (
+        <>
+          <p className="hint">{t("sp.pausedHint")}</p>
+          <button className="btn primary block" disabled={busy} onClick={() => run("resume", t("sp.resumedToast"))}>{t("sp.resume")}</button>
+        </>
+      )}
+      {state !== "active" && state !== "paused" && (
         <>
         <button className="btn primary block" disabled={!CARD_CHECKOUT_ENABLED || busy || profile?.role !== "admin"}
           onClick={() => { setBusy(true); startConnectOnboarding(bandId).then((url) => { window.location.href = url; }).catch((e) => { toast(errorText(e)); setBusy(false); }); }}>
@@ -48,6 +70,21 @@ export default function PaymentsCard() {
         </button>
         {CARD_CHECKOUT_ENABLED && profile?.role !== "admin" && <p className="hint">{t("sp.adminOnly")}</p>}
         </>
+      )}
+      {state !== "off" && isAdmin && (
+        <button className="btn ghost block" disabled={busy} onClick={() => { setConfirm(true); setTyped(""); setErr(""); }}>{t("sp.disconnect")}</button>
+      )}
+      {confirm && (
+        <Sheet title={t("sp.disconnectTitle")} onClose={() => !busy && setConfirm(false)}>
+          <p className="note">{t("sp.disconnectWarn")}</p>
+          <div className="field">
+            <label htmlFor="spConfirm">{t("sp.disconnectType", { id: bandId })}</label>
+            <input id="spConfirm" value={typed} autoCapitalize="none" autoCorrect="off" spellCheck={false} disabled={busy} onChange={(e) => setTyped(e.target.value)} />
+          </div>
+          {err && <p className="hint err">{err}</p>}
+          <button className="btn danger block" disabled={typed.trim() !== bandId || busy} onClick={() => run("disconnect", t("sp.disconnectedToast"))}>{busy ? t("sp.disconnecting") : t("sp.disconnectGo")}</button>
+          <button className="btn ghost block" disabled={busy} onClick={() => setConfirm(false)}>{t("common.cancel")}</button>
+        </Sheet>
       )}
     </section>
   );

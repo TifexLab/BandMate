@@ -128,6 +128,8 @@ export interface PublicSettings {
   topBar: TopBarSettings;
   stockView?: StockView;
   /** Other currencies (ISO codes) fans additionally see approximate prices in; display only. */
+  /** Written by the server: online payment is not available (paused, disconnected or not finished). Fans' pages hide the online option. */
+  onlineOff?: boolean;
   extraCurrencies?: string[];
   /** Hand-set rates (1 unit of the main currency = X of that currency), overriding the automatic ECB rate. */
   rateOverrides?: Record<string, number>;
@@ -210,5 +212,7 @@ export interface PaymentsState {
   chargesEnabled?: boolean;
   payoutsEnabled?: boolean;
   detailsSubmitted?: boolean;
+  /** The band paused online payments (the Stripe account stays). */
+  paused?: boolean;
   updatedAt?: number;
 }

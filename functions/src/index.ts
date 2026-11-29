@@ -12,6 +12,7 @@ import Stripe from "stripe";
 import { createPaidCodes } from "./codes";
 import { serviceFeeCents } from "./fees";
 import { ECB_URL, parseEcbRates } from "./rates";
+import { applyAccountUpdate, applyPaymentsAction, PaymentsError, type PaymentsAction } from "./paymentsAdmin";
 import { createMerchOrder, picksTotal, type PendingLine } from "./merch";
 import { buildTicketsPdf } from "./ticketPdf";
 import { sendMail, ticketMail, merchMail } from "./email";
@@ -62,6 +63,23 @@ export const createConnectLink = onCall({ region: REGION, secrets: [STRIPE_SECRE
   return { url: link.url };
 });
 
+/** The band's admin pauses, resumes or disconnects online payments. Pause keeps the Stripe account (resume is instant); disconnect removes it at Stripe (refused while money is still to be paid out). */
+export const setCardPayments = onCall({ region: REGION, secrets: [STRIPE_SECRET_KEY] }, async (req) => {
+  if (!req.auth?.token.email_verified) throw new HttpsError("unauthenticated", "Sign in with a verified e-mail.");
+  const bandId = String(req.data?.bandId || "");
+  const action = String(req.data?.action || "") as PaymentsAction;
+  if (!/^[a-z0-9-]{3,40}$/.test(bandId) || !["pause", "resume", "disconnect"].includes(action)) throw new HttpsError("invalid-argument", "bad request");
+  const member = await db.doc(`bands/${bandId}/members/${req.auth.uid}`).get();
+  if (!member.exists || member.data()?.role !== "admin") throw new HttpsError("permission-denied", "Only a band admin can change online payments.");
+  try {
+    await applyPaymentsAction(db, stripeClient(), bandId, action);
+  } catch (e) {
+    if (e instanceof PaymentsError) throw new HttpsError("failed-precondition", e.message);
+    return stripeFail(e);
+  }
+  return { ok: true };
+});
+
 /** A fan buys N tickets by card. The payment goes to the band's Stripe account; BandMate's fee is taken from it (application fee). */
 export const createTicketCheckout = onCall({ region: REGION, secrets: [STRIPE_SECRET_KEY] }, async (req) => {
   const bandId = String(req.data?.bandId || ""), ticketId = String(req.data?.ticketId || "");
@@ -73,8 +91,9 @@ export const createTicketCheckout = onCall({ region: REGION, secrets: [STRIPE_SE
   if (!t.visible) throw new HttpsError("not-found", "Ticket not found.");
   if (t.endDate < todayBratislava()) throw new HttpsError("failed-precondition", "The event is over.");
   if (t.max != null && (t.paidCount || 0) + qty > t.max) throw new HttpsError("failed-precondition", "Not enough tickets left.");
-  const acct = pay.data() as { stripeAccountId?: string; chargesEnabled?: boolean; payoutsEnabled?: boolean } | undefined;
+  const acct = pay.data() as { stripeAccountId?: string; chargesEnabled?: boolean; payoutsEnabled?: boolean; paused?: boolean } | undefined;
   if (!acct?.stripeAccountId || !acct.chargesEnabled || !acct.payoutsEnabled) throw new HttpsError("failed-precondition", "This band has not switched on card payments.");
+  if (acct.paused) throw new HttpsError("failed-precondition", "The band has paused online payments.");
   if ((pub.data()?.currency ?? "€") !== "€") throw new HttpsError("failed-precondition", "Only EUR is supported for now.");
   const unit = Math.round(t.price * 100);
   if (unit < 50) throw new HttpsError("failed-precondition", "Price too low for a card payment.");
@@ -108,8 +127,9 @@ export const createMerchCheckout = onCall({ region: REGION, secrets: [STRIPE_SEC
   const bandRef = db.doc(`bands/${bandId}`);
   const [band, pub, pay] = await Promise.all([bandRef.get(), bandRef.collection("settings").doc("public").get(), bandRef.collection("settings").doc("payments").get()]);
   if (!band.exists || band.data()?.status !== "active") throw new HttpsError("not-found", "Band not found.");
-  const acct = pay.data() as { stripeAccountId?: string; chargesEnabled?: boolean; payoutsEnabled?: boolean } | undefined;
+  const acct = pay.data() as { stripeAccountId?: string; chargesEnabled?: boolean; payoutsEnabled?: boolean; paused?: boolean } | undefined;
   if (!acct?.stripeAccountId || !acct.chargesEnabled || !acct.payoutsEnabled) throw new HttpsError("failed-precondition", "This band has not switched on card payments.");
+  if (acct.paused) throw new HttpsError("failed-precondition", "The band has paused online payments.");
   if ((pub.data()?.currency ?? "€") !== "€") throw new HttpsError("failed-precondition", "Only EUR is supported for now.");
 
   const key = (n: string) => String(n || "").trim().toLowerCase();
@@ -196,9 +216,7 @@ export const stripeWebhook = onRequest({ region: REGION, secrets: [STRIPE_SECRET
   }
   try {
     if (event.type === "account.updated") {
-      const a = event.data.object as Stripe.Account;
-      const bandId = a.metadata?.bandId;
-      if (bandId) await db.doc(`bands/${bandId}/settings/payments`).set({ stripeAccountId: a.id, chargesEnabled: !!a.charges_enabled, payoutsEnabled: !!a.payouts_enabled, detailsSubmitted: !!a.details_submitted, updatedAt: Date.now() }, { merge: true });
+      await applyAccountUpdate(db, event.data.object as Stripe.Account);
     } else if (event.type === "checkout.session.completed") {
       const s = event.data.object as Stripe.Checkout.Session;
       const { bandId, ticketId, qty, lang, kind, pendingId } = s.metadata || {};

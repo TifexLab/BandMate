@@ -6,6 +6,7 @@ import { PDFDocument } from "pdf-lib";
 import { createPaidCodes, checkUrl } from "../lib/codes.js";
 import { createMerchOrder } from "../lib/merch.js";
 import { parseEcbRates } from "../lib/rates.js";
+import { applyPaymentsAction, applyAccountUpdate, PaymentsError } from "../lib/paymentsAdmin.js";
 import { buildTicketsPdf } from "../lib/ticketPdf.js";
 import { sendMail, ticketMail, merchMail } from "../lib/email.js";
 import { totalChargeCents as serverFee, serviceFeeCents as serverSvc } from "../lib/fees.js";
@@ -121,4 +122,44 @@ test("the ECB rates XML is parsed, and anything odd is refused", () => {
   assert.deepEqual({ EUR: r.rates.EUR, CZK: r.rates.CZK, HUF: r.rates.HUF }, { EUR: 1, CZK: 25.205, HUF: 408.5 });
   assert.equal(parseEcbRates("<html>error</html>"), null);
   assert.equal(parseEcbRates("<Cube time='2026-11-27'><Cube currency='USD' rate='abc'/></Cube>"), null);
+});
+
+test("pause hides online payments for fans and keeps the Stripe account; resume brings them back; a late account.updated never overrides a pause", async () => {
+  await db.doc("bands/p1").set({ name: "P", status: "active" });
+  await db.doc("bands/p1/settings/payments").set({ stripeAccountId: "acct_1", chargesEnabled: true, payoutsEnabled: true });
+  const stripe = { accounts: { del: async () => ({}) } };
+  const pay = async () => (await db.doc("bands/p1/settings/payments").get()).data();
+  const pub = async () => (await db.doc("bands/p1/settings/public").get()).data();
+  await applyPaymentsAction(db, stripe, "p1", "pause");
+  assert.equal((await pay()).paused, true); assert.equal((await pay()).stripeAccountId, "acct_1"); assert.equal((await pub()).onlineOff, true);
+  await applyAccountUpdate(db, { id: "acct_1", metadata: { bandId: "p1" }, charges_enabled: true, payouts_enabled: true, details_submitted: true });
+  assert.equal((await pub()).onlineOff, true); // still paused
+  await applyPaymentsAction(db, stripe, "p1", "resume");
+  assert.equal((await pay()).paused, false); assert.equal((await pub()).onlineOff, false);
+});
+
+test("disconnect removes the Stripe account and the link; it is refused (nothing changes) while Stripe won't delete; a late event for the old account is ignored", async () => {
+  await db.doc("bands/p2").set({ name: "P", status: "active" });
+  await db.doc("bands/p2/settings/payments").set({ stripeAccountId: "acct_2", chargesEnabled: true, payoutsEnabled: true });
+  const failing = { accounts: { del: async () => { const e = new Error("balance is not zero"); e.code = "account_invalid"; throw e; } } };
+  await assert.rejects(applyPaymentsAction(db, failing, "p2", "disconnect"), (e) => e instanceof PaymentsError && /balance/.test(e.message));
+  assert.equal((await db.doc("bands/p2/settings/payments").get()).exists, true);
+  let deleted = null;
+  await applyPaymentsAction(db, { accounts: { del: async (id) => { deleted = id; return {}; } } }, "p2", "disconnect");
+  assert.equal(deleted, "acct_2");
+  assert.equal((await db.doc("bands/p2/settings/payments").get()).exists, false);
+  assert.equal((await db.doc("bands/p2/settings/public").get()).data().onlineOff, true);
+  assert.equal(await applyAccountUpdate(db, { id: "acct_2", metadata: { bandId: "p2" }, charges_enabled: true, payouts_enabled: true }), false);
+  assert.equal((await db.doc("bands/p2/settings/payments").get()).exists, false);
+  await assert.rejects(applyPaymentsAction(db, failing, "p2", "pause"), PaymentsError); // nothing to pause any more
+});
+
+test("an account.updated for the current account sets the public flag from the real status", async () => {
+  await db.doc("bands/p3").set({ name: "P", status: "active" });
+  await db.doc("bands/p3/settings/payments").set({ stripeAccountId: "acct_3" });
+  await applyAccountUpdate(db, { id: "acct_3", metadata: { bandId: "p3" }, charges_enabled: false, payouts_enabled: false });
+  assert.equal((await db.doc("bands/p3/settings/public").get()).data().onlineOff, true);
+  await applyAccountUpdate(db, { id: "acct_3", metadata: { bandId: "p3" }, charges_enabled: true, payouts_enabled: true, details_submitted: true });
+  assert.equal((await db.doc("bands/p3/settings/public").get()).data().onlineOff, false);
+  assert.equal(await applyAccountUpdate(db, { id: "acct_other", metadata: { bandId: "p3" }, charges_enabled: true, payouts_enabled: true }), false);
 });

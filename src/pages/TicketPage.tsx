@@ -38,7 +38,7 @@ export default function TicketPage() {
     if (!pay) return setCodeQr("");
     QRCode.toDataURL(checkUrl(ticketId, pay.code), { margin: 1, width: 300, errorCorrectionLevel: "M", color: { dark: "#111111", light: "#ffffff" } }).then(setCodeQr).catch(() => setCodeQr(""));
   }, [pay, ticketId]);
-  const tk = live.data ? ({ ...live.data, id: ticketId } as Ticket) : null;
+  const tk = live.data ? ({ ...live.data, id: ticketId, ...(settings.onlineOff ? { cardPay: false } : {}) } as Ticket) : null;
   const cur = settings.currency;
 
   const open = async () => {
