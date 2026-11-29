@@ -519,6 +519,20 @@ test("rates: anyone reads the exchange rates, nobody (not even staff or the oper
   await assertFails(setDoc(doc(fan(), "rates", "latest"), { base: "EUR", rates: { HUF: 1 } }));
 });
 
+test("door passes: band staff read them (to show the link and PIN), nobody writes them from a browser, fans and other bands see nothing", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), "bands", "a", "doorPasses", "tok1234567890"), { ticketId: "gig", label: "Vstup", pin: "123456", createdAt: 1, expiresAt: 9e12, revoked: false }); });
+  const ref = (db) => doc(db, "bands", "a", "doorPasses", "tok1234567890");
+  await assertSucceeds(getDoc(ref(as(ids.mateA))));
+  await assertSucceeds(getDoc(ref(as(ids.adminA))));
+  await assertFails(getDoc(ref(fan())));
+  await assertFails(getDoc(ref(as(ids.adminB)))); // another band's admin
+  await assertFails(getDoc(ref(as(ids.stranger))));
+  await assertFails(setDoc(ref(as(ids.adminA)), { ticketId: "gig", pin: "000000", revoked: false }));
+  await assertFails(updateDoc(ref(as(ids.adminA)), { revoked: true }));
+  await assertFails(deleteDoc(ref(as(ids.adminA))));
+  await assertFails(setDoc(doc(fan(), "bands", "a", "doorPasses", "x"), { pin: "1" }));
+});
+
 test("tickets: fans read visible events and create unused payment codes only; staff run them; no cross-band", async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();

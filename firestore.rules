@@ -184,6 +184,12 @@ service cloud.firestore {
             && request.resource.data.usedDays.size() == 0);
         }
       }
+      // Door passes (check-in link / PIN for ONE concert, for a person with no account): created, cancelled and used ONLY through the server
+      // (functions manageDoorPass / doorOpen / doorScan). Staff may read them to show the link and PIN; nobody writes from a browser.
+      match /doorPasses/{id} {
+        allow read: if isStaff();
+        allow write: if false;
+      }
       match /bundles/{id} {
         allow read: if (resource.data.visible == true && active()) || isStaff();
         allow write: if isStaff();

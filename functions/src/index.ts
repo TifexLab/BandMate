@@ -12,6 +12,7 @@ import Stripe from "stripe";
 import { createPaidCodes } from "./codes";
 import { serviceFeeCents } from "./fees";
 import { ECB_URL, parseEcbRates } from "./rates";
+import { createDoorPass, doorInfo, doorScan, DoorError, openDoorByPin } from "./door";
 import { applyAccountUpdate, applyPaymentsAction, PaymentsError, type PaymentsAction } from "./paymentsAdmin";
 import { createMerchOrder, picksTotal, type PendingLine } from "./merch";
 import { buildTicketsPdf } from "./ticketPdf";
@@ -78,6 +79,62 @@ export const setCardPayments = onCall({ region: REGION, secrets: [STRIPE_SECRET_
     return stripeFail(e);
   }
   return { ok: true };
+});
+
+const doorFail = (e: unknown): never => {
+  if (e instanceof DoorError) throw new HttpsError(e.kind === "locked" ? "resource-exhausted" : e.kind === "gone" ? "failed-precondition" : "not-found", e.message);
+  throw e;
+};
+const activeBand = async (bandId: string) => {
+  if (!/^[a-z0-9-]{3,40}$/.test(bandId)) throw new HttpsError("invalid-argument", "bad request");
+  const b = await db.doc(`bands/${bandId}`).get();
+  if (!b.exists || b.data()?.status !== "active") throw new HttpsError("not-found", "Band not found.");
+};
+
+/** Band staff creates / cancels / deletes a door pass (a check-in link + PIN for ONE concert, for a person with no account). */
+export const manageDoorPass = onCall({ region: REGION }, async (req) => {
+  if (!req.auth?.token.email_verified) throw new HttpsError("unauthenticated", "Sign in with a verified e-mail.");
+  const bandId = String(req.data?.bandId || "");
+  await activeBand(bandId);
+  const member = await db.doc(`bands/${bandId}/members/${req.auth.uid}`).get();
+  if (!member.exists || !["admin", "bandmate"].includes(member.data()?.role)) throw new HttpsError("permission-denied", "Only band staff can manage door passes.");
+  const action = String(req.data?.action || "");
+  if (action === "create") {
+    const ticketId = String(req.data?.ticketId || "");
+    const tk = await db.doc(`bands/${bandId}/tickets/${ticketId}`).get();
+    if (!/^[A-Za-z0-9]{10,40}$/.test(ticketId) || !tk.exists) throw new HttpsError("not-found", "Concert not found.");
+    const endDate = String(tk.data()?.endDate || tk.data()?.startDate || "");
+    const end = Date.parse(`${endDate}T00:00:00Z`);
+    const expiresAt = (Number.isFinite(end) ? end : Date.now()) + 48 * 3600 * 1000; // the whole last day of the concert plus a safety margin
+    try { return await createDoorPass(db, { bandId, ticketId, label: String(req.data?.label || ""), expiresAt }); } catch (e) { return doorFail(e); }
+  }
+  const passId = String(req.data?.passId || "");
+  if (!/^[A-Za-z0-9_-]{10,40}$/.test(passId)) throw new HttpsError("invalid-argument", "bad request");
+  const ref = db.doc(`bands/${bandId}/doorPasses/${passId}`);
+  if (action === "revoke") await ref.set({ revoked: true }, { merge: true });
+  else if (action === "delete") await ref.delete();
+  else throw new HttpsError("invalid-argument", "bad request");
+  return { ok: true };
+});
+
+/** The person at the entrance opens their pass with the link token or the 6-digit PIN (no login). Returns the token to scan with, plus the concert's name. */
+export const doorOpen = onCall({ region: REGION }, async (req) => {
+  const bandId = String(req.data?.bandId || "");
+  await activeBand(bandId);
+  try {
+    const info = req.data?.pin ? await openDoorByPin(db, bandId, String(req.data.pin).trim()) : { token: String(req.data?.token || ""), ...(await doorInfo(db, bandId, String(req.data?.token || ""))) };
+    const tk = await db.doc(`bands/${bandId}/tickets/${info.ticketId}`).get();
+    return { token: info.token, label: info.label, ticketName: (tk.data()?.name as string) || "" };
+  } catch (e) { return doorFail(e); }
+});
+
+/** One scan at the entrance: checks the code against the pass's concert and marks a paid, unused code used (see functions/src/door.ts). */
+export const doorScanCall = onCall({ region: REGION }, async (req) => {
+  const bandId = String(req.data?.bandId || "");
+  await activeBand(bandId);
+  try {
+    return await doorScan(db, { bandId, token: String(req.data?.token || ""), text: String(req.data?.text || "").slice(0, 300), today: todayBratislava() });
+  } catch (e) { return doorFail(e); }
 });
 
 /** A fan buys N tickets by card. The payment goes to the band's Stripe account; BandMate's fee is taken from it (application fee). */

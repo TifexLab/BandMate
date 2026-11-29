@@ -15,6 +15,7 @@ import { useT } from "../../i18n";
 import { useQr } from "../../components/brand";
 import { ConfirmButton, PaySection, Sheet, Toggle } from "../../components/ui";
 import QrScanner from "../../components/QrScanner";
+import DoorPasses from "../../components/DoorPasses";
 import type { Ticket, TicketCode } from "../../types";
 
 const dmy = (s: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); return m ? `${Number(m[3])}.${Number(m[2])}.${m[1]}` : s; };
@@ -105,7 +106,7 @@ function Detail({ ticket, onBack, onEdit, edit, setEdit }: { ticket: Ticket; onB
   const codes = useLiveQuery<TicketCode>(() => bandCol(`tickets/${ticket.id}/codes`), `tcodes-${bandId}-${ticket.id}`);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<"all" | "unpaid" | "paid" | "today">("all");
-  const [mode, setMode] = useState<null | "share" | "check">(null);
+  const [mode, setMode] = useState<null | "share" | "check" | "door">(null);
   const [scan, setScan] = useState<null | { text: string | null; marked: boolean }>(null); // text null = camera is on
   /** A scanned PAID code that was not used today is let in at once and marked used (nobody has to tap anything); an unpaid one still waits for the door staff to check the bank. */
   const handleScan = (text: string) => {
@@ -162,8 +163,13 @@ function Detail({ ticket, onBack, onEdit, edit, setEdit }: { ticket: Ticket; onB
             <b>{t("tk.optCheck")}</b>
             <span>{t("tk.optCheckHint")}</span>
           </button>
+          <button className="opt" onClick={() => setMode("door")}>
+            <b>{t("tk.optDoor")}</b>
+            <span>{t("tk.optDoorHint")}</span>
+          </button>
         </div>
       )}
+      {mode === "door" && <DoorPasses ticket={ticket} />}
       {mode === "share" && <section className="card">
         <h2 className="card-h">{t("tk.share")}</h2>
         <p className="note">{t("tk.shareHint")}</p>

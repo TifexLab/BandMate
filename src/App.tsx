@@ -15,6 +15,7 @@ import { Loading } from "./components/ui";
 import DiagPage from "./pages/DiagPage";
 import TicketPage from "./pages/TicketPage";
 import TicketsListPage from "./pages/TicketsListPage";
+import DoorPage from "./pages/DoorPage";
 import PublicPage from "./pages/PublicPage";
 import { Login } from "./pages/AuthPages";
 import Accept from "./pages/band/Accept";
@@ -97,6 +98,7 @@ function BandRoutes() {
       <Route path="/diag" element={<DiagPage />} />
       <Route path="/listky" element={<TicketsListPage />} />
       <Route path="/listok/:ticketId" element={<TicketPage />} />
+      <Route path="/vstup" element={<DoorPage />} />
       <Route path="/login" element={<Login />} />
       <Route path="/accept" element={<Accept />} />
       <Route path="/band/*" element={<BandApp />} />

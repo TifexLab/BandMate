@@ -6,6 +6,7 @@ import { PDFDocument } from "pdf-lib";
 import { createPaidCodes, checkUrl } from "../lib/codes.js";
 import { createMerchOrder } from "../lib/merch.js";
 import { parseEcbRates } from "../lib/rates.js";
+import { createDoorPass, openDoorByPin, doorInfo, doorScan, DoorError } from "../lib/door.js";
 import { applyPaymentsAction, applyAccountUpdate, PaymentsError } from "../lib/paymentsAdmin.js";
 import { buildTicketsPdf } from "../lib/ticketPdf.js";
 import { sendMail, ticketMail, merchMail } from "../lib/email.js";
@@ -162,4 +163,50 @@ test("an account.updated for the current account sets the public flag from the r
   await applyAccountUpdate(db, { id: "acct_3", metadata: { bandId: "p3" }, charges_enabled: true, payouts_enabled: true, details_submitted: true });
   assert.equal((await db.doc("bands/p3/settings/public").get()).data().onlineOff, false);
   assert.equal(await applyAccountUpdate(db, { id: "acct_other", metadata: { bandId: "p3" }, charges_enabled: true, payouts_enabled: true }), false);
+});
+
+async function doorFixture(b) {
+  await db.doc(`bands/${b}`).set({ name: "D", status: "active" });
+  await db.doc(`bands/${b}/tickets/t1`).set({ name: "Gig", prefix: "Band-may5", price: 10, paidCount: 0, visible: true });
+  await db.doc(`bands/${b}/tickets/t2`).set({ name: "Other", prefix: "Oth-x", price: 10, paidCount: 0, visible: true });
+  const c = (t, id, over) => db.doc(`bands/${b}/tickets/${t}/codes/${id.toLowerCase()}`).set({ code: id, qty: 2, createdAt: 1, paid: true, usedDays: [], email: "buyer@example.com", ...over });
+  await c("t1", "Band-may5-AAAAAA", {}); await c("t1", "Band-may5-BBBBBB", { paid: false }); await c("t2", "Oth-x-CCCCCC", {});
+}
+
+test("door pass: scans a paid code once per day, never shows buyer data, refuses unpaid / other concert / unknown", async () => {
+  await doorFixture("d1");
+  const { id, pin } = await createDoorPass(db, { bandId: "d1", ticketId: "t1", label: "Vstup", expiresAt: Date.now() + 1e9 });
+  assert.match(pin, /^\d{6}$/);
+  const scan = (text, today = "2026-11-29") => doorScan(db, { bandId: "d1", token: id, text, today });
+  const url = "https://bandmate.shop/b/d1/listok/t1?k=Band-may5-AAAAAA";
+  const a = await scan(url);
+  assert.deepEqual({ r: a.result, q: a.qty }, { r: "ok", q: 2 }); assert.equal(JSON.stringify(a).includes("buyer@"), false);
+  assert.equal((await scan(url)).result, "alreadyUsed");
+  assert.equal((await scan(url, "2026-11-30")).result, "ok"); // valid again the next day
+  assert.equal((await scan("band-may5-aaaaaa")).result, "alreadyUsed"); // typed code works, case-insensitive
+  assert.equal((await scan("https://x/listok/t1?k=Band-may5-BBBBBB")).result, "unpaid");
+  assert.equal((await db.doc("bands/d1/tickets/t1/codes/band-may5-bbbbbb").get()).data().usedDays.length, 0); // unpaid is not marked
+  assert.equal((await scan("https://x/listok/t2?k=Oth-x-CCCCCC")).result, "otherTicket");
+  assert.equal((await scan("Oth-x-CCCCCC")).result, "notFound"); // a bare code of another concert is not found under this pass
+  assert.equal((await scan("nonsense")).result, "notFound");
+  assert.deepEqual(await doorInfo(db, "d1", id), { ticketId: "t1", label: "Vstup" });
+});
+
+test("door pass: PIN opens it, wrong PINs lock the entry for a while, revoked/expired/unknown passes are refused", async () => {
+  await doorFixture("d2");
+  const p = await createDoorPass(db, { bandId: "d2", ticketId: "t1", label: "A", expiresAt: Date.now() + 1e9 });
+  const q = await createDoorPass(db, { bandId: "d2", ticketId: "t1", label: "B", expiresAt: Date.now() + 1e9 });
+  assert.notEqual(p.pin, q.pin);
+  assert.equal((await openDoorByPin(db, "d2", p.pin)).token, p.id);
+  const now = Date.now();
+  const wrong = p.pin === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 8; i++) await assert.rejects(openDoorByPin(db, "d2", wrong, now), (e) => e instanceof DoorError && e.kind === "invalid");
+  await assert.rejects(openDoorByPin(db, "d2", p.pin, now + 1000), (e) => e instanceof DoorError && e.kind === "locked"); // even the right PIN waits
+  assert.equal((await openDoorByPin(db, "d2", p.pin, now + 16 * 60 * 1000)).token, p.id); // lock over
+  await db.doc(`bands/d2/doorPasses/${p.id}`).update({ revoked: true });
+  await assert.rejects(doorScan(db, { bandId: "d2", token: p.id, text: "x", today: "2026-11-29" }), (e) => e instanceof DoorError && e.kind === "gone");
+  await assert.rejects(openDoorByPin(db, "d2", p.pin, now + 17 * 60 * 1000), DoorError);
+  const e = await createDoorPass(db, { bandId: "d2", ticketId: "t1", label: "old", expiresAt: 5, now: 1 });
+  await assert.rejects(doorInfo(db, "d2", e.id, 10), (x) => x.kind === "gone");
+  await assert.rejects(doorInfo(db, "d2", "nope"), (x) => x.kind === "invalid");
 });

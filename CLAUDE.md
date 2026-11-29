@@ -140,6 +140,11 @@ email/password, Firestore, Storage), hosted on Vercel, code on GitHub. Setup ste
   they can never read/list/change codes. Codes are deleted when an event is over (`cleanupEnded`, run when a band member opens Tickets, no server job; sales stay).
   Every ticket card has small Edit / Delete pills at the right under the price (`.tile-side`, `.mini`) and the Delete is a two-tap (`deleteTicket`: its codes first, then the ticket; recorded sales stay). Deleting a band also deletes tickets and codes. Real per-buyer entry QR codes after a verified Stripe payment come later (needs Stripe + server).
 
+## Door pass (entrance check with NO account)
+- A band admin/bandmate opens a ticket → "Entrance check link" (`components/DoorPasses.tsx`) and creates a pass for ONE concert: a secret link `<band address>/vstup?k=<token>` + QR + a 6-digit PIN, with an optional label ("Peter at the door"). Up to 10 passes per concert. It can be cancelled any time and expires 2 days after the concert's last day. Free; separate accounts with logins/permissions are a later, bigger feature.
+- The holder opens `/vstup` (`pages/DoorPage.tsx`, public, no login): link token or PIN → scanner (`QrScanner`) or typed code. **All work is server-side** (`functions/src/door.ts`; callables `manageDoorPass`, `doorOpen`, `doorScanCall`): the server loads the code of THAT concert, and if it is paid and not yet used today marks it used (`usedDays`, same field the staff scanner uses, "today" = Europe/Bratislava) and answers ok / alreadyUsed / unpaid / notFound / otherTicket with code + qty only: **no buyer e-mail, no code list, no sales/stock**. An unpaid (bank) code is NOT let in automatically ("send to the band's staff").
+- Passes live in the server-only `bands/{id}/doorPasses/{token}` (doc id = the secret token; rules: staff read, nobody writes). PIN lookup is per band; 8 wrong PINs lock PIN entry for 15 min (`bands/{id}/doorGuard/pin`); the unguessable link is unaffected. The page keeps the token in sessionStorage and strips `?k=` from the address bar.
+
 ## Roles (source of truth: `firestore.rules`, `storage.rules`; tests in `tests/rules.test.mjs`)
 Roles live in `bands/{bandId}/members/{uid}.role`:
 - Fan (not signed in): reads one active band's `items`/`bundles` where `visible == true`, and `settings/public`. Never stock or sales.
