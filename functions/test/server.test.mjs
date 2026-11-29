@@ -7,7 +7,8 @@ import { createPaidCodes, checkUrl } from "../lib/codes.js";
 import { createMerchOrder } from "../lib/merch.js";
 import { parseEcbRates } from "../lib/rates.js";
 import { createDoorPass, openDoorByPin, doorInfo, doorScan, DoorError } from "../lib/door.js";
-import { applyPaymentsAction, applyAccountUpdate, PaymentsError } from "../lib/paymentsAdmin.js";
+import { applyPaymentsAction, applyAccountUpdate, PaymentsError, termsConsent, PAYMENT_TERMS_VERSION as serverTerms } from "../lib/paymentsAdmin.js";
+import { PAYMENT_TERMS_VERSION as clientTerms } from "../../src/lib/paymentTerms.ts";
 import { buildTicketsPdf } from "../lib/ticketPdf.js";
 import { sendMail, ticketMail, merchMail } from "../lib/email.js";
 import { totalChargeCents as serverFee, serviceFeeCents as serverSvc } from "../lib/fees.js";
@@ -209,4 +210,19 @@ test("door pass: PIN opens it, wrong PINs lock the entry for a while, revoked/ex
   const e = await createDoorPass(db, { bandId: "d2", ticketId: "t1", label: "old", expiresAt: 5, now: 1 });
   await assert.rejects(doorInfo(db, "d2", e.id, 10), (x) => x.kind === "gone");
   await assert.rejects(doorInfo(db, "d2", "nope"), (x) => x.kind === "invalid");
+});
+
+test("online payment terms: the band must accept the CURRENT version before onboarding; the app and the server agree on the version", () => {
+  assert.equal(serverTerms, clientTerms);
+  assert.throws(() => termsConsent(undefined, false, { uid: "u1" }), PaymentsError);
+  assert.throws(() => termsConsent({ termsVersion: "old" }, false, { uid: "u1" }), PaymentsError); // a new version needs a new consent
+  const c = termsConsent(undefined, true, { uid: "u1", email: "a@b.c" }, 123);
+  assert.deepEqual(c, { termsVersion: serverTerms, termsAcceptedAt: 123, termsAcceptedBy: "u1", termsAcceptedEmail: "a@b.c" });
+  assert.deepEqual(termsConsent({ termsVersion: serverTerms }, false, { uid: "u1" }), {}); // already accepted: nothing to store, no checkbox needed
+});
+
+test("every receipt says the band is the seller and handles complaints and refunds", () => {
+  const t = ticketMail("sk", { bandName: "Kapela & Co", ticketName: "Gig", dateText: "1.1.2027", qty: 1 });
+  assert.match(t.html, /Predávajúcim je Kapela &amp; Co/); assert.match(t.html, /nie BandMate/);
+  assert.match(merchMail("en", { bandName: "Band", lines: [], totalText: "1 €" }).html, /Complaints and refunds are handled by the band/);
 });

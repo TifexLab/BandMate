@@ -83,7 +83,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 
 /** What a fan sees after tapping a product: how to pay (bank link, QR, card later), in the app's own style. */
 /** Card payment inside the fan's payment sheet (merch): `unit` = price of one piece, `extra` = e.g. the size pickers of a bundle, `fixedQty` = no quantity choice. */
-export interface CardPay { unit: number; cur: string; ready?: boolean; fixedQty?: boolean; extra?: ReactNode; onPay: (qty: number) => Promise<void> }
+export interface CardPay { note?: string; unit: number; cur: string; ready?: boolean; fixedQty?: boolean; extra?: ReactNode; onPay: (qty: number) => Promise<void> }
 
 export function QrPopup({ src, title, sub, payUrl, cardPay, card, alt, code, codeMail, codeQr, onClose }: { src: string | null; title: string; sub?: string; payUrl?: string | null; cardPay?: boolean; card?: CardPay; alt?: ReactNode; code?: string | null; codeMail?: string; codeQr?: string; onClose: () => void }) {
   const t = useT();
@@ -129,6 +129,7 @@ export function QrPopup({ src, title, sub, payUrl, cardPay, card, alt, code, cod
                       </label>
                     )}
                     <span className="hint">{t("qr.cardTotal", { total: money(totalChargeCents(base) / 100, card.cur), fee: money(serviceFeeCents(base) / 100, card.cur) })}</span>
+                    {card.note && <p className="hint">{card.note}</p>}
                     {cardErr && <p className="hint err">{cardErr}</p>}
                   </>
                 )}

@@ -24,6 +24,7 @@ import PlatformHome from "./pages/platform/PlatformHome";
 import PlatformConsole from "./pages/platform/PlatformConsole";
 import StartPage from "./pages/platform/StartPage";
 import TermsPage from "./pages/platform/TermsPage";
+import PaymentTermsPage from "./pages/platform/PaymentTermsPage";
 
 export default function App() {
   const t = useT();
@@ -120,6 +121,7 @@ function PlatformApp() {
               <Route path="/start/register" element={<Navigate to="/start" replace />} />
               <Route path="/diag" element={<DiagPage />} />
               <Route path="/terms" element={<TermsPage />} />
+              <Route path="/payment-terms" element={<PaymentTermsPage />} />
               <Route path="/platform/login" element={<Login variant="operator" />} />
               <Route path="/platform" element={<PlatformConsole />} />
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -13,7 +13,7 @@ import { createPaidCodes } from "./codes";
 import { serviceFeeCents } from "./fees";
 import { ECB_URL, parseEcbRates } from "./rates";
 import { createDoorPass, doorInfo, doorScan, DoorError, openDoorByPin } from "./door";
-import { applyAccountUpdate, applyPaymentsAction, PaymentsError, type PaymentsAction } from "./paymentsAdmin";
+import { applyAccountUpdate, applyPaymentsAction, PaymentsError, termsConsent, type PaymentsAction } from "./paymentsAdmin";
 import { createMerchOrder, picksTotal, type PendingLine } from "./merch";
 import { buildTicketsPdf } from "./ticketPdf";
 import { sendMail, ticketMail, merchMail } from "./email";
@@ -53,7 +53,12 @@ export const createConnectLink = onCall({ region: REGION, secrets: [STRIPE_SECRE
   const country = COUNTRIES.includes(String(req.data?.country)) ? String(req.data.country) : "SK";
   const stripe = stripeClient();
   const payRef = db.doc(`bands/${bandId}/settings/payments`);
-  let accountId = (await payRef.get()).data()?.stripeAccountId as string | undefined;
+  const existing = (await payRef.get()).data() as { stripeAccountId?: string; termsVersion?: string } | undefined;
+  // The band must have accepted the online-payment terms (BandMate is only the platform; the band is the seller and handles complaints and refunds) before onboarding starts.
+  let consent: Record<string, unknown> = {};
+  try { consent = termsConsent(existing, req.data?.acceptTerms === true, { uid: req.auth.uid, email: req.auth.token.email }); } catch (e) { if (e instanceof PaymentsError) throw new HttpsError("failed-precondition", e.message); throw e; }
+  if (Object.keys(consent).length) await payRef.set(consent, { merge: true });
+  let accountId = existing?.stripeAccountId;
   if (!accountId) {
     const acct = await stripe.accounts.create({ type: "express", country, email: req.auth.token.email, capabilities: { card_payments: { requested: true }, transfers: { requested: true } }, metadata: { bandId } }).catch(stripeFail);
     accountId = acct.id;

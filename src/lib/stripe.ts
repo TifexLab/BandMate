@@ -5,8 +5,8 @@ import { app } from "../firebase";
 const functions = () => getFunctions(app, "europe-west1");
 
 /** Band admin: open Stripe's own form for the band's payout account (IBAN + identity). Returns the Stripe URL to go to. */
-export async function startConnectOnboarding(bandId: string): Promise<string> {
-  const r = await httpsCallable<{ bandId: string }, { url: string }>(functions(), "createConnectLink")({ bandId });
+export async function startConnectOnboarding(bandId: string, acceptTerms = false): Promise<string> {
+  const r = await httpsCallable<{ bandId: string; acceptTerms: boolean }, { url: string }>(functions(), "createConnectLink")({ bandId, acceptTerms });
   return r.data.url;
 }
 

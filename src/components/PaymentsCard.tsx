@@ -12,6 +12,8 @@ import { useSettings } from "../state/settings";
 import { useTenant } from "../state/tenant";
 import { useT } from "../i18n";
 import { Sheet } from "./ui";
+import { PAYMENT_TERMS_VERSION } from "../lib/paymentTerms";
+import { platformUrl } from "../lib/host";
 import type { PaymentsState } from "../types";
 
 /** Settings card: take card payments through Stripe (tickets, later merch). Pay as you go: a fee per payment, no monthly fee. */
@@ -27,6 +29,8 @@ export default function PaymentsCard() {
   const cur = settings.currency;
   const state = p?.paused && p?.stripeAccountId ? "paused" : p?.chargesEnabled && p?.payoutsEnabled ? "active" : p?.stripeAccountId ? "pending" : "off";
   const isAdmin = profile?.role === "admin";
+  const consented = p?.termsVersion === PAYMENT_TERMS_VERSION;
+  const [accept, setAccept] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [typed, setTyped] = useState("");
   const [err, setErr] = useState("");
@@ -45,6 +49,7 @@ export default function PaymentsCard() {
     <section className="card">
       <h2 className="card-h">{t("sp.title")}</h2>
       <p className="note">{t("sp.lead")}</p>
+      <p className="notice">{t("pterms.short")} <a href={platformUrl("/payment-terms")} target="_blank" rel="noopener noreferrer">{t("pterms.link")}</a></p>
       <p><b>{t(`sp.state.${state}` as "sp.state.off")}</b></p>
       <ul className="plainlist">
         <li>{t("sp.how1")}</li>
@@ -70,8 +75,14 @@ export default function PaymentsCard() {
       )}
       {state !== "active" && state !== "paused" && (
         <>
-        <button className="btn primary block" disabled={!CARD_CHECKOUT_ENABLED || busy || profile?.role !== "admin"}
-          onClick={() => { setBusy(true); startConnectOnboarding(bandId).then((url) => { window.location.href = url; }).catch((e) => { toast(errorText(e)); setBusy(false); }); }}>
+        {!consented && (
+          <label className="check terms-check">
+            <input type="checkbox" checked={accept} disabled={!isAdmin} onChange={(e) => setAccept(e.target.checked)} />
+            <span>{t("pterms.agree")} <a href={platformUrl("/payment-terms")} target="_blank" rel="noopener noreferrer">{t("pterms.link")}</a></span>
+          </label>
+        )}
+        <button className="btn primary block" disabled={!CARD_CHECKOUT_ENABLED || busy || profile?.role !== "admin" || (!consented && !accept)}
+          onClick={() => { setBusy(true); startConnectOnboarding(bandId, accept).then((url) => { window.location.href = url; }).catch((e) => { toast(errorText(e)); setBusy(false); }); }}>
           {state === "pending" ? t("sp.continue") : t("sp.enable")}{!CARD_CHECKOUT_ENABLED && <span className="soon"> · {t("plan.soon")}</span>}
         </button>
         {CARD_CHECKOUT_ENABLED && profile?.role !== "admin" && <p className="hint">{t("sp.adminOnly")}</p>}

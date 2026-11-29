@@ -79,12 +79,12 @@ export default function PublicPage() {
     const lang = currentLang();
     if (qr.item) {
       const it = qr.item;
-      return { unit: it.price, cur, onPay: async (qty) => { window.location.href = await startMerchCheckout({ bandId, lines: [{ kind: "item", refId: it.id, qty }], lang }); } };
+      return { note: t("pterms.sellerNote", { band: settings.bandName || bandId }), unit: it.price, cur, onPay: async (qty) => { window.location.href = await startMerchCheckout({ bandId, lines: [{ kind: "item", refId: it.id, qty }], lang }); } };
     }
     if (qr.bundle) {
       const b = qr.bundle;
       return {
-        unit: b.price, cur, fixedQty: true, ready: slots.length > 0 && chosen.every(Boolean),
+        note: t("pterms.sellerNote", { band: settings.bandName || bandId }), unit: b.price, cur, fixedQty: true, ready: slots.length > 0 && chosen.every(Boolean),
         extra: (
           <>
             {slots.map((s, i) => (
@@ -250,6 +250,7 @@ export default function PublicPage() {
               {cardOk ? (
                 <>
                   <span className="hint">{t("fan.cartFee", { total: money(totalChargeCents(Math.round(cart.total * 100)) / 100, cur), fee: money(serviceFeeCents(Math.round(cart.total * 100)) / 100, cur) })}</span>
+                  <p className="hint">{t("pterms.sellerNote", { band: settings.bandName || bandId })}</p>
                   {cartErr && <p className="hint err">{cartErr}</p>}
                   <button className="btn primary block" disabled={cartBusy} onClick={payCart}>{t("qr.card")}</button>
                 </>

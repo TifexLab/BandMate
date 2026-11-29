@@ -3,6 +3,16 @@
 // to hide the online-payment option (fans can't read `settings/payments`).
 import { type Firestore } from "firebase-admin/firestore";
 
+/** Version of the online-payment terms a band must have accepted before onboarding (mirror of src/lib/paymentTerms.ts; a test compares them). */
+export const PAYMENT_TERMS_VERSION = "2026-11-29";
+
+/** What to store when a band admin accepts the terms. Needs the checkbox (`accept`) unless this very version was already accepted. Returns the fields to merge into `settings/payments`. */
+export function termsConsent(existing: { termsVersion?: string } | undefined, accept: boolean, by: { uid: string; email?: string }, now = Date.now()): Record<string, unknown> {
+  if (existing?.termsVersion === PAYMENT_TERMS_VERSION) return {};
+  if (!accept) throw new PaymentsError("Please read and accept the online payment terms first.");
+  return { termsVersion: PAYMENT_TERMS_VERSION, termsAcceptedAt: now, termsAcceptedBy: by.uid, termsAcceptedEmail: by.email ?? "" };
+}
+
 export type PaymentsAction = "pause" | "resume" | "disconnect";
 /** A refusal the admin should read (shown as is). */
 export class PaymentsError extends Error {}

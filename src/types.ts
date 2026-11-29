@@ -214,5 +214,8 @@ export interface PaymentsState {
   detailsSubmitted?: boolean;
   /** The band paused online payments (the Stripe account stays). */
   paused?: boolean;
+  /** The online-payment terms version the band admin accepted (server-written; see lib/paymentTerms.ts). */
+  termsVersion?: string;
+  termsAcceptedAt?: number;
   updatedAt?: number;
 }

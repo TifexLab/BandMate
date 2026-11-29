@@ -96,6 +96,7 @@ export default function TicketPage() {
                   {err && <p className="hint err">{err}</p>}
                   {(tk.qrUrl || tk.payUrl) && <button className="btn primary block" disabled={busy} onClick={open}>{tk.qrUrl && tk.payUrl ? t("tk.payBoth") : tk.qrUrl ? t("tk.payQr") : t("tk.payLink")}</button>}
                   {tk.cardPay && CARD_CHECKOUT_ENABLED && <p className="hint">{t("tk.cardTotal", { total: money(totalChargeCents(Math.round(tk.price * 100) * qty) / 100, cur), fee: money(serviceFeeCents(Math.round(tk.price * 100) * qty) / 100, cur) })}</p>}
+                  {tk.cardPay && CARD_CHECKOUT_ENABLED && <p className="hint">{t("pterms.sellerNote", { band: settings.bandName || bandId })}</p>}
                   {tk.cardPay && (
                     <button className="btn ghost block" disabled={!CARD_CHECKOUT_ENABLED || busy}
                       onClick={() => { setBusy(true); setErr(""); startTicketCheckout(bandId, ticketId, qty, t("tk.lang")).then((url) => { window.location.href = url; }).catch((e) => { setErr(`${t("tk.cardFailed")} (${(e as Error)?.message || ""})`); setBusy(false); }); }}>
